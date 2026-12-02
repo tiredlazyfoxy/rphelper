@@ -615,6 +615,13 @@ edited independently of the files (`AGENTS.md`).
 | DEC-F018-8 | Helpers wait up to 60 seconds on an action that calls the live server | accepted | fast/018.admin-llm-servers-browser-tests | — |
 | DEC-F018-9 | The red gate holds off the LAN; the verify run counts only on it | accepted | fast/018.admin-llm-servers-browser-tests | — |
 | DEC-F018-10 | The backend live module: a default URL, a lazy reachability skip, closed-port tests unconditional | accepted | fast/018.admin-llm-servers-browser-tests | — |
+| DEC-F019-1 | Placement: the page object in `adminDatabase.ts`, tampering in `testDbTamper.ts`, the drift API in `fixtures.ts` | accepted | fast/019.admin-database-browser-tests | — |
+| DEC-F019-2 | Drift is induced from outside the app, through `node:sqlite`, on the test DB only | accepted | fast/019.admin-database-browser-tests | — |
+| DEC-F019-3 | The scenarios: `translations` missing; `models` drifted by an extra column, an extra index, or an un-castable retype | accepted | fast/019.admin-database-browser-tests | — |
+| DEC-F019-4 | Every tampering test restores the schema in a `finally`, through the app's own Sync | accepted | fast/019.admin-database-browser-tests | — |
+| DEC-F019-5 | "Kept" and "exactly as it was" are read from the file; the action helpers report what happened | accepted | fast/019.admin-database-browser-tests | — |
+| DEC-F019-6 | The rebuild: one live completion test, one offline no-designation test; a 60-second wait | accepted | fast/019.admin-database-browser-tests | — |
+| DEC-F019-7 | Report tolerances: status by DOM text, cells by part, the ten tables by presence | accepted | fast/019.admin-database-browser-tests | — |
 | DEC-arch-browser-test-harness-1 | The browser suite's port pair: 8284/8293, literals in one module | accepted | arch-browser-test-harness | — |
 | DEC-arch-browser-test-harness-2 | The test Vite config is layered on the main one | accepted | arch-browser-test-harness | — |
 | DEC-arch-browser-test-harness-3 | Test-database isolation: a fixed test DB, wiped once per run, guarded at config load | accepted | arch-browser-test-harness | — |

@@ -49,7 +49,7 @@ The backend pytest suite (parallel, no network; `-m live` opts into a real llama
 - `test_errors.py` — the domain error base, its wire body and handler.
 - `test_health.py` — `GET /api/health` and the health probe.
 - `test_ids.py` — the snowflake id generator.
-- `test_live_llm.py` — opt-in (`-m live`) checks of `LlmGateway` against a real llama-swap server.
+- `test_live_llm.py` — opt-in (`-m live`) checks of `LlmGateway` against a real llama-swap server (`LLAMA_SWITCH_URL`, default `http://india.loc:9292`; server-dependent checks skip when it is unreachable), plus closed-port checks that need no server.
 - `test_llm_frames.py` — SSE frame values and encoder.
 - `test_llm_gateway_boundary.py` — import boundaries over `app/`: only `llm/gateway.py` imports the `llm` library, the old httpx client stays removed, and `httpx` is imported only by `web_search/`.
 - `test_llm_gateway_complete.py` — `LlmGateway.complete` and its failure mapping.
@@ -136,7 +136,7 @@ The backend pytest suite (parallel, no network; `-m live` opts into a real llama
 - `test_web_search_tool.py` — the `web_search` tool adapter.
 - `test_zone_message_insert.py` — the shared zone insert in the messages service.
 
-See also: docs/architecture/backend-structure.md
+See also: docs/architecture/backend-structure.md; DEC-arch-live-llm-server-2, DEC-arch-live-llm-server-3
 
 <!-- agent-ready:end -->
 

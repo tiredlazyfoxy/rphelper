@@ -734,3 +734,137 @@ export async function readCharacterModelOptions(page: Page, characterId: string)
   await page.getByRole("listbox").waitFor({ state: "hidden" });
   return labels.map((label) => label.trim());
 }
+
+/** A drift-report row's status, as the admin database API reports it. */
+export type DriftStatus = "in_sync" | "missing" | "drifted";
+
+/** One index as the drift report sends it: its columns in index order and its unique flag. */
+export interface DriftIndex {
+  columns: string[];
+  unique: boolean;
+}
+
+/**
+ * One table's row of `GET /api/admin/database/tables`, wire fields mapped to the suite's names:
+ * the table name, its status, the missing / extra column names, the names of the columns whose
+ * declared type or nullability differ (`changed_columns[].name`), and the missing / extra explicit
+ * indexes as reported.
+ */
+export interface DriftReportRow {
+  tableName: string;
+  status: DriftStatus;
+  missingColumns: string[];
+  extraColumns: string[];
+  changedColumns: string[];
+  missingIndexes: DriftIndex[];
+  extraIndexes: DriftIndex[];
+}
+
+/** The admin drift-report route; each table's Create / Sync hangs off it. */
+const DRIFT_TABLES_PATH = "/api/admin/database/tables";
+
+/** One drift-report row exactly as the admin API sends it (only the fields the suite reads). */
+interface DriftRowWire {
+  table_name?: unknown;
+  status?: unknown;
+  missing_columns?: unknown;
+  extra_columns?: unknown;
+  changed_columns?: unknown;
+  missing_indexes?: unknown;
+  extra_indexes?: unknown;
+}
+
+/**
+ * A wire list of names as strings; anything that is not an array reads as empty.
+ * @param value The list as received.
+ * @returns The names.
+ */
+function toNames(value: unknown): string[] {
+  return Array.isArray(value) ? value.map(String) : [];
+}
+
+/**
+ * A wire list of indexes (`{columns, unique}`) as `DriftIndex`es; a non-array reads as empty.
+ * @param value The list as received.
+ * @returns The indexes, in the order received.
+ */
+function toDriftIndexes(value: unknown): DriftIndex[] {
+  if (!Array.isArray(value)) {
+    return [];
+  }
+  return value.map((index: { columns?: unknown; unique?: unknown }) => ({
+    columns: toNames(index.columns),
+    unique: index.unique === true,
+  }));
+}
+
+/**
+ * Maps one wire row onto `DriftReportRow`.
+ * @param wire The row as received.
+ * @param what The call it came from, for the error message.
+ * @returns The suite's row; `changedColumns` holds the changed columns' names only.
+ * @throws When the status is not one of the three the suite knows.
+ */
+function toDriftReportRow(wire: DriftRowWire, what: string): DriftReportRow {
+  if (wire.status !== "in_sync" && wire.status !== "missing" && wire.status !== "drifted") {
+    throw new Error(`${what} returned an unknown table status: ${JSON.stringify(wire.status)}`);
+  }
+  const changed: unknown[] = Array.isArray(wire.changed_columns) ? wire.changed_columns : [];
+  return {
+    tableName: String(wire.table_name),
+    status: wire.status,
+    missingColumns: toNames(wire.missing_columns),
+    extraColumns: toNames(wire.extra_columns),
+    changedColumns: changed.map((column) => String((column as { name?: unknown }).name)),
+    missingIndexes: toDriftIndexes(wire.missing_indexes),
+    extraIndexes: toDriftIndexes(wire.extra_indexes),
+  };
+}
+
+/**
+ * Reads the drift report through `GET /api/admin/database/tables`.
+ * @param admin An API session signed in as an administrator.
+ * @returns The report's rows, in report (registry) order.
+ * @throws On any non-success answer, or a status the suite does not know.
+ */
+export async function driftReportViaApi(admin: APIRequestContext): Promise<DriftReportRow[]> {
+  const what = `GET ${DRIFT_TABLES_PATH}`;
+  const response = await admin.get(DRIFT_TABLES_PATH);
+  if (!response.ok()) {
+    throw await apiFailure(what, response);
+  }
+  const body = (await response.json()) as { tables?: DriftRowWire[] };
+  return (body.tables ?? []).map((wire) => toDriftReportRow(wire, what));
+}
+
+/**
+ * Puts the test DB's schema back to the declared shape through the app's own Sync
+ * (DEC-F019-4): reads the drift report and calls `POST /api/admin/database/tables/<t>/sync` for
+ * every table it lists as not in sync, one at a time, so the whole report reads in sync afterwards.
+ * Side effect: the app rebuilds every out-of-sync table (an extra column and its data are dropped).
+ * @param admin An API session signed in as an administrator.
+ * @throws When reading the report or any Sync answers non-success, or a Sync answers with the
+ *   table still not in sync.
+ */
+export async function restoreSchemaViaApi(admin: APIRequestContext): Promise<void> {
+  const report = await driftReportViaApi(admin);
+  // One at a time, in report order: each Sync is its own transaction on the shared file, and a
+  // failure stops the restore at the table that could not be repaired (DEC-F019-4: never silent).
+  // Sync, not Create, for a missing table too: Sync creates a missing table (DEC-007-4).
+  for (const row of report) {
+    if (row.status === "in_sync") {
+      continue;
+    }
+    const path = `${DRIFT_TABLES_PATH}/${encodeURIComponent(row.tableName)}/sync`;
+    const response = await admin.post(path);
+    if (!response.ok()) {
+      throw await apiFailure(`POST ${path}`, response);
+    }
+    // Sync answers the table's re-derived row; one that is still not in sync is a failed restore
+    // even though the call itself succeeded.
+    const synced = toDriftReportRow((await response.json()) as DriftRowWire, `POST ${path}`);
+    if (synced.status !== "in_sync") {
+      throw new Error(`POST ${path} left ${row.tableName} ${synced.status}`);
+    }
+  }
+}
