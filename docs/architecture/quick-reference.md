@@ -100,6 +100,14 @@ Frontend (run from frontend/)
   browser    npx playwright test     # boots its own stack on 8284/8293 against the test DB
 ```
 
+**Live LLM server for tests:** one shared LAN llama-swap, located by
+`LLAMA_SWITCH_URL` (default `http://india.loc:9292`; test-side only, never an app
+setting). Used by backend `-m live` and the browser suite's LLM-dependent specs
+(reached only through a connection a spec registers in the admin UI); those
+**skip when it is unreachable**, everything else runs offline, and the default
+backend run stays no-network. No fake LLM server (`deployment.md`'s "Live LLM
+server for tests", `DEC-arch-live-llm-server-1` .. `-4`).
+
 Dev: `start.ps1 -app` (alias `-api`) and `start.ps1 -ui` (alias `-web`) in
 **separate terminals**; or `start.sh` for both in **one terminal**; or the dev
 compose with plain `docker compose up`.

@@ -491,7 +491,7 @@ edited independently of the files (`AGENTS.md`).
 | DEC-035-9 | Probe builds its library client with an empty model name | accepted | 035.llm-client-gateway | — |
 | DEC-035-10 | `compose` uses the tool loop even when no tool is offered | accepted | 035.llm-client-gateway | — |
 | DEC-035-11 | Base-URL normalisation rule | accepted | 035.llm-client-gateway | — |
-| DEC-035-12 | Live tests port to the gateway, `kind` `llamaswap` | accepted | 035.llm-client-gateway | — |
+| DEC-035-12 | Live tests port to the gateway, `kind` `llamaswap` | accepted; superseded in part by DEC-arch-live-llm-server-2 | 035.llm-client-gateway | — |
 | DEC-035-13 | Two unlisted probe-type importers move to the gateway in step 002 | accepted | 035.llm-client-gateway | — |
 | DEC-035-14 | Five unlisted test modules follow step 002's interface | accepted | 035.llm-client-gateway | — |
 | DEC-035-15 | Step 001 DoD-14's client-module identity check is retired with client.py | accepted | 035.llm-client-gateway | — |
@@ -602,6 +602,10 @@ edited independently of the files (`AGENTS.md`).
 | DEC-arch-browser-test-harness-2 | The test Vite config is layered on the main one | accepted | arch-browser-test-harness | — |
 | DEC-arch-browser-test-harness-3 | Test-database isolation: a fixed test DB, wiped once per run, guarded at config load | accepted | arch-browser-test-harness | — |
 | DEC-arch-browser-test-harness-4 | Suite placement and packaging: inside the frontend package, no npm script, out of the image context | accepted | arch-browser-test-harness | — |
+| DEC-arch-live-llm-server-1 | A real LAN llama-swap, not a fake LLM server | accepted | arch-live-llm-server | — |
+| DEC-arch-live-llm-server-2 | Location and default: `LLAMA_SWITCH_URL`, defaulting to the LAN server | accepted | arch-live-llm-server | — |
+| DEC-arch-live-llm-server-3 | An unreachable server skips the LLM-dependent tests; everything else stays offline | accepted | arch-live-llm-server | — |
+| DEC-arch-live-llm-server-4 | The browser suite's backend reaches the live server only through an admin-registered connection | accepted | arch-live-llm-server | — |
 | DEC-arch-llm-client-library-1 | Adopt `llm-client` 0.2.0 as a git dependency; Responses clients only, selected by `kind` | accepted | arch-llm-client-library | architecture revision |
 | DEC-arch-llm-client-library-2 | One timeout: total time per request, default 600 s | accepted | arch-llm-client-library | architecture revision |
 | DEC-arch-llm-client-library-3 | `auth_failed` is read from the library error's message | accepted | arch-llm-client-library | architecture revision |

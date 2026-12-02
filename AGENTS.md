@@ -26,14 +26,15 @@ them (`uv sync` in `backend/`, `npm ci` in `frontend/`).
 ```
 Backend  (run from backend/)
   test       <py> -m pytest            # parallel (-n auto), 60s per-test limit, no network
-  live       <py> -m pytest -m live    # opt-in: real llama-swap at $LLAMA_SWITCH_URL
+  live       <py> -m pytest -m live    # opt-in: real llama-swap at $LLAMA_SWITCH_URL (default http://india.loc:9292)
   typecheck  <py> -m mypy app
   lint       <py> -m ruff check .
 Frontend (run from frontend/)
   build      npm run build
   test       npm test
   typecheck  npm run typecheck
-  browser    npx playwright test       # integration_test/ — boots its own uvicorn + Vite on 8284/8293, test DB
+  browser    npx playwright test       # integration_test/ — boots its own uvicorn + Vite on 8284/8293, test DB;
+                                       # LLM-dependent specs use the same llama-swap and skip when it is unreachable
 ```
 
 Every downstream agent reads its commands from this section and nowhere else.
