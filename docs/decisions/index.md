@@ -598,6 +598,10 @@ edited independently of the files (`AGENTS.md`).
 | DEC-F016-2 | The user-role row body is wrapped in a Mantine `Box` with `c="dimmed"` | accepted | fast/016.own-text-muted | — |
 | DEC-F016-3 | Settled entries, the live reply and accent chips keep their colours | accepted | fast/016.own-text-muted | — |
 | DEC-F016-4 | Test hook: `data-tone="muted"` on the wrapper | accepted | fast/016.own-text-muted | — |
+| DEC-arch-browser-test-harness-1 | The browser suite's port pair: 8284/8293, literals in one module | accepted | arch-browser-test-harness | — |
+| DEC-arch-browser-test-harness-2 | The test Vite config is layered on the main one | accepted | arch-browser-test-harness | — |
+| DEC-arch-browser-test-harness-3 | Test-database isolation: a fixed test DB, wiped once per run, guarded at config load | accepted | arch-browser-test-harness | — |
+| DEC-arch-browser-test-harness-4 | Suite placement and packaging: inside the frontend package, no npm script, out of the image context | accepted | arch-browser-test-harness | — |
 | DEC-arch-llm-client-library-1 | Adopt `llm-client` 0.2.0 as a git dependency; Responses clients only, selected by `kind` | accepted | arch-llm-client-library | architecture revision |
 | DEC-arch-llm-client-library-2 | One timeout: total time per request, default 600 s | accepted | arch-llm-client-library | architecture revision |
 | DEC-arch-llm-client-library-3 | `auth_failed` is read from the library error's message | accepted | arch-llm-client-library | architecture revision |

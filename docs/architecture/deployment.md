@@ -22,6 +22,17 @@ else significant about them.
 | Vite dev server | 8194 | **8193** |
 | nginx host-published by compose | 8194 → :80 | **8193** → :80 |
 | nginx in-container `listen` | 80 | **80** (container-internal, never collides) |
+| browser-test uvicorn / FastAPI | — | **8284** |
+| browser-test Vite dev server | — | **8293** |
+
+**The browser-test pair is a separate, dedicated pair — the dev pair plus 100**,
+and it has no BookWriter counterpart. It belongs to the browser integration
+suite's own stack ("Browser-test stack" under "Dev topology" below). A distinct
+pair is what lets the suite run while any dev launch path is up, and it means the
+suite's frontend can never reach the dev backend — and through it the main
+database. It is therefore **not subject to the "run one at a time" constraint on
+8193** below. Like every other port here, the pair is a hardcoded literal, not a
+setting. As with the dev pair, nothing else about the numbers is significant.
 
 **Known constraint, inherited and preserved:** the host-run Vite dev server and
 the dev compose publish **the same number** (8193), and so does the prod compose's
@@ -189,6 +200,39 @@ line**:
   ("Access-log lines record the path without its query string", below).
 
 The backend's own access log (`[api]`) is separate and unchanged.
+
+### Browser-test stack — a fourth, separate pair
+
+The browser integration suite (`frontend/integration_test/`) **boots its own
+stack**. It is started by the suite's Playwright configuration and is **not one
+of the three launch paths** above. It has the same shape — a Vite dev server
+proxying `/api` to uvicorn — on the browser-test pair ("Ports" above):
+
+```
+Chromium ──► Vite :8293 ──/api──► uvicorn :8284 ──► frontend/integration_test/.test_db/test.sqlite
+                          proxy
+```
+
+The test Vite server runs the main dev configuration with only its port and its
+`/api` proxy target overridden. Entry routing and the dev request log therefore
+behave exactly as they do in dev, and the main configuration stays untouched.
+
+Two cross-cutting rules hold for the suite:
+
+- **It runs only against its own test database, fresh on every run.** The
+  suite's backend never reads or writes the main database — the repo's `data/`,
+  the backend's own working data, or the prod `/data` volume. **The suite never
+  runs against a server it did not start itself**: if a browser-test port is
+  already taken, it refuses to start rather than attaching to whatever answers
+  there, because that server could be serving the main database. A fresh
+  database per run also makes the first-run bootstrap flow testable.
+- **It never enters the image.** The suite, its configuration and its reports are
+  excluded from the image build context, so neither the specs nor the test
+  database reach the frontend build stage. The runtime image only receives the
+  built `dist/` anyway.
+
+The mechanism — the database location, the wipe, the guards and the single
+worker — is `DEC-arch-browser-test-harness-1` .. `-4`.
 
 ---
 
@@ -707,7 +751,9 @@ requesting an asset bundle that no longer exists after a deploy. `no-cache`
   would break the moment the app is launched from elsewhere.
 - **Ports are hardcoded literals**, not environment variables — in `start.ps1`,
   `start.sh`, the dev compose `docker-compose.yml`, the prod compose
-  `docker-compose.prod.yml`, the `Dockerfile` and `vite.config.ts`. The sibling
+  `docker-compose.prod.yml`, the `Dockerfile` and `vite.config.ts`, and for the
+  browser-test pair in the suite's one ports module,
+  `frontend/integration_test/ports.ts` (`DEC-arch-browser-test-harness-1`). The sibling
   project's convention, preserved for a concrete reason: the Vite proxy target and
   the uvicorn bind port must agree, and making both configurable creates a way for
   them to disagree while every config file still looks correct. They are topology,
@@ -1059,6 +1105,13 @@ path.
 ---
 
 ## Decision history
+
+### 2026-12-02 — the browser-test stack gets its own port pair and test database
+
+Architect session, user-confirmed. The browser integration suite boots a fourth,
+separate stack on 8284/8293 against its own test database, fresh per run, and is
+excluded from the image build context ("Ports", "Browser-test stack" above).
+`DEC-arch-browser-test-harness-1` .. `-4`.
 
 ### 2026-11-09 — the `llm-client` pin moves to `v0.2.1`
 
