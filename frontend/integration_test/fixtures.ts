@@ -424,3 +424,313 @@ export async function chooseUserMenuItem(page: Page, label: string): Promise<voi
   await item.click();
   await committed;
 }
+
+/** An LLM server connection's provider kind, as the admin API and the Kind badge name it. */
+export type LlmServerKind = "llamaswap" | "openai";
+
+/** A connection test's outcome, as the admin API reports it (the closed four-value taxonomy). */
+export type LlmProbeOutcome = "reachable" | "unreachable" | "auth_failed" | "model_list_empty";
+
+/**
+ * One registered LLM server as `GET /api/admin/llm-servers` reports it, wire fields mapped to the
+ * suite's names. Ids are strings on the wire. `embeddingModelName` / `embeddingDim` are set only
+ * on the server holding the instance-wide embedding designation. `lastTest` is `null` when the
+ * connection was never tested; otherwise its `ok` flag and outcome (`"reachable"` when ok).
+ */
+export interface LlmServer {
+  id: string;
+  name: string;
+  kind: LlmServerKind;
+  baseUrl: string;
+  hasApiKey: boolean;
+  enabledModelNames: string[];
+  embeddingModelName: string | null;
+  embeddingDim: number | null;
+  lastTest: { ok: boolean; outcome: LlmProbeOutcome } | null;
+}
+
+/** One model a signed-in user can select (`GET /api/models`), keyed by server name and model name. */
+export interface SelectableModel {
+  serverName: string;
+  modelName: string;
+}
+
+/** The admin LLM-server list route; every server route hangs off it. */
+const LLM_SERVERS_PATH = "/api/admin/llm-servers";
+
+/**
+ * A path under one server's route, with the id URL-encoded.
+ * @param serverId The server's id.
+ * @param suffix The sub-route (e.g. `"/models"`), or `""` for the server itself.
+ * @returns The path.
+ */
+function llmServerPath(serverId: string, suffix = ""): string {
+  return `${LLM_SERVERS_PATH}/${encodeURIComponent(serverId)}${suffix}`;
+}
+
+/** One server exactly as the admin API sends it (only the fields the suite reads). */
+interface LlmServerWire {
+  id?: unknown;
+  name?: unknown;
+  kind?: unknown;
+  base_url?: unknown;
+  has_api_key?: unknown;
+  enabled_model_names?: unknown;
+  embedding_model_name?: unknown;
+  embedding_dim?: unknown;
+  last_test_at?: unknown;
+  last_test_ok?: unknown;
+  last_test_error?: unknown;
+}
+
+/**
+ * Narrows a probe outcome from the wire to `LlmProbeOutcome`.
+ * @param value The outcome as received.
+ * @param what The call it came from, for the error message.
+ * @returns The outcome.
+ * @throws When the value is not one of the four outcomes.
+ */
+function toProbeOutcome(value: unknown, what: string): LlmProbeOutcome {
+  if (
+    value === "reachable" ||
+    value === "unreachable" ||
+    value === "auth_failed" ||
+    value === "model_list_empty"
+  ) {
+    return value;
+  }
+  throw new Error(`${what} returned an unknown test outcome: ${JSON.stringify(value)}`);
+}
+
+/**
+ * Maps one wire server onto `LlmServer`.
+ * @param wire The server as received.
+ * @param what The call it came from, for error messages.
+ * @returns The suite's row.
+ * @throws When the kind or the last test's outcome is not one the suite knows.
+ */
+function toLlmServer(wire: LlmServerWire, what: string): LlmServer {
+  if (wire.kind !== "llamaswap" && wire.kind !== "openai") {
+    throw new Error(`${what} returned an unknown server kind: ${JSON.stringify(wire.kind)}`);
+  }
+  let lastTest: LlmServer["lastTest"] = null;
+  // Never tested = no `last_test_at`. Once tested, `last_test_error` carries the outcome when not
+  // ok and is null when ok, so "reachable" is implied by the ok flag.
+  if (wire.last_test_at !== null && wire.last_test_at !== undefined) {
+    const ok = wire.last_test_ok === true;
+    lastTest = { ok, outcome: ok ? "reachable" : toProbeOutcome(wire.last_test_error, what) };
+  }
+  return {
+    // Ids are strings on the wire; `String` only guards against a numeric id slipping through.
+    id: String(wire.id),
+    name: String(wire.name),
+    kind: wire.kind,
+    baseUrl: String(wire.base_url),
+    hasApiKey: wire.has_api_key === true,
+    enabledModelNames: Array.isArray(wire.enabled_model_names)
+      ? wire.enabled_model_names.map(String)
+      : [],
+    embeddingModelName:
+      typeof wire.embedding_model_name === "string" ? wire.embedding_model_name : null,
+    embeddingDim: typeof wire.embedding_dim === "number" ? wire.embedding_dim : null,
+    lastTest,
+  };
+}
+
+/**
+ * Registers an LLM server connection through `POST /api/admin/llm-servers`. Names are not unique
+ * on the server; callers pass a run-unique one (DEC-F018-7).
+ * @param admin An API session signed in as an administrator.
+ * @param server The connection: name, kind, base URL and an optional `$`-pointer to the API key.
+ * @returns The registered server's row.
+ * @throws On any non-success answer.
+ */
+export async function registerServerViaApi(
+  admin: APIRequestContext,
+  server: { name: string; kind: LlmServerKind; baseUrl: string; apiKeyRef?: string },
+): Promise<LlmServer> {
+  const what = `POST ${LLM_SERVERS_PATH} (${server.name})`;
+  const data: Record<string, string> = {
+    name: server.name,
+    kind: server.kind,
+    base_url: server.baseUrl,
+  };
+  // Omitted, not sent as null/empty: an absent pointer means "no API key".
+  if (server.apiKeyRef !== undefined) {
+    data.api_key_ref = server.apiKeyRef;
+  }
+  const response = await admin.post(LLM_SERVERS_PATH, { data });
+  if (!response.ok()) {
+    throw await apiFailure(what, response);
+  }
+  return toLlmServer((await response.json()) as LlmServerWire, what);
+}
+
+/**
+ * Deletes an LLM server through `DELETE /api/admin/llm-servers/{id}` (which also removes any
+ * embedding designation it held). A server that is already gone is not an error (DEC-F018-7).
+ * @param admin An API session signed in as an administrator.
+ * @param serverId The server's id.
+ * @throws On any failure other than the server being absent.
+ */
+export async function deleteServerViaApi(admin: APIRequestContext, serverId: string): Promise<void> {
+  const path = llmServerPath(serverId);
+  const response = await admin.delete(path);
+  // 404: already deleted (e.g. by the test itself) — cleanup is idempotent (DEC-F018-7).
+  if (response.ok() || response.status() === 404) {
+    return;
+  }
+  throw await apiFailure(`DELETE ${path}`, response);
+}
+
+/**
+ * Reads every registered LLM server through `GET /api/admin/llm-servers`.
+ * @param admin An API session signed in as an administrator.
+ * @returns Every server's row, in list order.
+ * @throws On any non-success answer.
+ */
+export async function listServersViaApi(admin: APIRequestContext): Promise<LlmServer[]> {
+  const what = `GET ${LLM_SERVERS_PATH}`;
+  const response = await admin.get(LLM_SERVERS_PATH);
+  if (!response.ok()) {
+    throw await apiFailure(what, response);
+  }
+  const body = (await response.json()) as { servers?: LlmServerWire[] };
+  return (body.servers ?? []).map((wire) => toLlmServer(wire, what));
+}
+
+/**
+ * Makes exactly `modelNames` the server's enabled models through
+ * `POST /api/admin/llm-servers/{id}/models` (replaces the set; `[]` enables none). Never calls a
+ * model.
+ * @param admin An API session signed in as an administrator.
+ * @param serverId The server's id.
+ * @param modelNames The complete set of model names to enable.
+ * @throws On any non-success answer.
+ */
+export async function setEnabledModelsViaApi(
+  admin: APIRequestContext,
+  serverId: string,
+  modelNames: string[],
+): Promise<void> {
+  const path = llmServerPath(serverId, "/models");
+  const response = await admin.post(path, { data: { model_names: modelNames } });
+  if (!response.ok()) {
+    throw await apiFailure(`POST ${path}`, response);
+  }
+}
+
+/**
+ * Designates `modelName` on the server as the instance-wide embedding model through
+ * `POST /api/admin/llm-servers/{id}/embedding-model` (clearing any designation elsewhere).
+ * Side effect: the app calls the model on the server to measure its dimension.
+ * @param admin An API session signed in as an administrator.
+ * @param serverId The server's id.
+ * @param modelName The model to designate.
+ * @returns The updated server row.
+ * @throws On any non-success answer, a refused designation (502 `llm_unreachable`) included.
+ */
+export async function designateEmbeddingViaApi(
+  admin: APIRequestContext,
+  serverId: string,
+  modelName: string,
+): Promise<LlmServer> {
+  const path = llmServerPath(serverId, "/embedding-model");
+  const what = `POST ${path} (${modelName})`;
+  const response = await admin.post(path, { data: { model_name: modelName } });
+  if (!response.ok()) {
+    throw await apiFailure(what, response);
+  }
+  return toLlmServer((await response.json()) as LlmServerWire, what);
+}
+
+/**
+ * Clears the server's embedding designation through
+ * `DELETE /api/admin/llm-servers/{id}/embedding-model`.
+ * @param admin An API session signed in as an administrator.
+ * @param serverId The server's id.
+ * @throws On any non-success answer.
+ */
+export async function clearEmbeddingViaApi(admin: APIRequestContext, serverId: string): Promise<void> {
+  const path = llmServerPath(serverId, "/embedding-model");
+  const response = await admin.delete(path);
+  if (!response.ok()) {
+    throw await apiFailure(`DELETE ${path}`, response);
+  }
+}
+
+/**
+ * Clears the embedding designation on whichever server holds one (read from
+ * `listServersViaApi`); does nothing when no server does.
+ * @param admin An API session signed in as an administrator.
+ * @throws When the list cannot be read or the clear fails.
+ */
+export async function clearAnyEmbeddingViaApi(admin: APIRequestContext): Promise<void> {
+  const servers = await listServersViaApi(admin);
+  // A loop, not `find`: the designation is instance-wide and single, but clearing every holder
+  // costs nothing and leaves no designation behind even if that invariant were ever broken.
+  for (const server of servers) {
+    if (server.embeddingModelName !== null) {
+      await clearEmbeddingViaApi(admin, server.id);
+    }
+  }
+}
+
+/**
+ * Reads the models the session's user can select through `GET /api/models` (every enabled model
+ * on any server).
+ * @param session Any signed-in API session.
+ * @returns The selectable models as `{ serverName, modelName }` pairs, in the order received.
+ * @throws On any non-success answer.
+ */
+export async function selectableModelsViaApi(session: APIRequestContext): Promise<SelectableModel[]> {
+  const response = await session.get("/api/models");
+  if (!response.ok()) {
+    throw await apiFailure("GET /api/models", response);
+  }
+  const body = (await response.json()) as {
+    models?: { server_name?: unknown; model_name?: unknown }[];
+  };
+  return (body.models ?? []).map((model) => ({
+    serverName: String(model.server_name),
+    modelName: String(model.model_name),
+  }));
+}
+
+/**
+ * Opens the character screen `/characters/<characterId>`, its "Configuration" tab, and the
+ * "Model" select; reads the option labels (`<model> (<server>)` per enabled model, plus
+ * "First enabled model"); then closes the dropdown without choosing anything — choosing saves
+ * (DEC-F018-7).
+ * Side effect: the page navigates to the character screen and is left there, on the
+ * Configuration tab.
+ * @param page A page whose browser context is signed in as the character's owner.
+ * @param characterId The character's id.
+ * @returns The Model select's option labels, in order.
+ * @throws When the screen, the tab or the select cannot be found, or the dropdown never opens.
+ */
+export async function readCharacterModelOptions(page: Page, characterId: string): Promise<string[]> {
+  // `commit` + `currentEntry`, the suite's navigation rule: the app entry redirects a signed-out
+  // visitor to the login page before `load`.
+  await page.goto(`/characters/${encodeURIComponent(characterId)}`, { waitUntil: "commit" });
+  const entry = await currentEntry(page);
+  if (entry !== "app") {
+    throw new Error(`Opening character ${characterId} landed on the "${entry}" entry, not the app`);
+  }
+  await page.getByRole("tab", { name: "Configuration", exact: true }).click();
+  // Scoped to the panel: every tab panel stays mounted, and other panels may carry their own
+  // labelled controls. The Select only renders once the configuration and `GET /api/models` have
+  // both loaded (a Loader before), so waiting for it waits for the model list.
+  const panel = page.getByRole("tabpanel", { name: "Configuration", exact: true });
+  const select = panel.getByLabel("Model", { exact: true });
+  await select.waitFor({ state: "visible" });
+  await select.click();
+  // Mantine portals the dropdown as a `listbox`; only this Select is open.
+  const options = page.getByRole("listbox").getByRole("option");
+  await options.first().waitFor({ state: "visible" });
+  const labels = await options.allTextContents();
+  // Escape closes the dropdown without choosing: choosing an option saves at once.
+  await page.keyboard.press("Escape");
+  await page.getByRole("listbox").waitFor({ state: "hidden" });
+  return labels.map((label) => label.trim());
+}

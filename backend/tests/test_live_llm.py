@@ -15,15 +15,22 @@ normal and verifier runs never depend on a network service. Run with::
     <py> -m pytest -m live
 
 The server URL comes from ``LLAMA_SWITCH_URL`` (the llama-swap base, with or without
-``/v1``); the suite skips when it is unset. The DoD-5 chat checks also need a chat model
-name on that server in ``LLAMA_SWITCH_CHAT_MODEL`` and skip without it. Every call uses a
-bounded timeout, so an unreachable server fails within seconds.
+``/v1``) and defaults to ``http://india.loc:9292`` when it is unset or empty
+(DEC-arch-live-llm-server-2). The checks that need the server depend on the
+``live_server`` fixture, which probes it lazily, once per process, and skips them with a
+reason naming the URL when it is unreachable (DEC-arch-live-llm-server-3, DEC-F018-3 /
+-10); the closed-port checks need no server and always run. The DoD-5 chat checks also
+need a chat model name on that server in ``LLAMA_SWITCH_CHAT_MODEL`` and skip without it.
+Every call uses a bounded timeout, so an unreachable server fails within seconds.
 """
 
 import asyncio
+import functools
 import os
+import threading
 from collections.abc import Callable
 
+import httpx
 import pytest
 
 from app.errors import LlmUnreachableError
@@ -37,16 +44,15 @@ from app.services.llm.gateway import (
     ProbeOutcome,
 )
 
-LIVE_URL = os.environ.get("LLAMA_SWITCH_URL", "")
+#: The live server when ``LLAMA_SWITCH_URL`` is unset or empty (DEC-arch-live-llm-server-2).
+DEFAULT_LIVE_URL = "http://india.loc:9292"
+LIVE_URL = os.environ.get("LLAMA_SWITCH_URL") or DEFAULT_LIVE_URL
 LIVE_EMBED_MODEL = "bge-large-en-v1.5.i1-Q6_K"
 #: The chat model is server-specific, so it is supplied alongside the URL rather than guessed.
 LIVE_CHAT_MODEL = os.environ.get("LLAMA_SWITCH_CHAT_MODEL", "")
 LIVE_KIND = "llamaswap"
 
-pytestmark = [
-    pytest.mark.live,
-    pytest.mark.skipif(not LIVE_URL, reason="LLAMA_SWITCH_URL is not set"),
-]
+pytestmark = pytest.mark.live
 #: Embedding or a short chat reply; generous for a cold model load, still bounded.
 LIVE_TIMEOUT_SECONDS = 60.0
 #: An unreachable or disabled server must fail fast, not after the production timeout.
@@ -56,6 +62,57 @@ CLOSED_PORT_URL = "http://127.0.0.1:9/"
 
 needs_chat_model = pytest.mark.skipif(not LIVE_CHAT_MODEL, reason="LLAMA_SWITCH_CHAT_MODEL is not set")
 
+#: The reachability probe's total bound (DEC-F018-3): an off-LAN run decides in seconds, never
+#: waiting on the gateway's own request timeout.
+REACHABILITY_TIMEOUT_SECONDS = 5.0
+
+
+@functools.cache
+def _live_server_reachable() -> bool:
+    """Whether the live server answers its models listing within the probe bound (DEC-F018-3).
+
+    One ``GET <root>/v1/models``: any HTTP answer is reachable (an erroring server is a real
+    failure for the tests to report, not a reason to skip them); a connection, DNS, protocol
+    or timeout failure is unreachable. Cached, so it runs at most once per process, and only
+    when a server test first asks — never at import or collection, so the default run stays
+    network-free.
+
+    Raises:
+        Exception: Anything other than a transport failure (e.g. a malformed URL), re-raised
+            so a misconfigured ``LLAMA_SWITCH_URL`` fails loudly instead of skipping.
+    """
+    # The root accepts the URL with or without ``/v1`` (DEC-F018-2); the gateway keeps LIVE_URL as is.
+    root = LIVE_URL.rstrip("/").removesuffix("/v1")
+    answered: list[bool] = []
+    failure: list[BaseException] = []
+
+    def probe() -> None:
+        try:
+            httpx.get(f"{root}/v1/models", timeout=REACHABILITY_TIMEOUT_SECONDS)
+        except httpx.TransportError:
+            answered.append(False)
+        except Exception as error:
+            # Not a transport failure (e.g. a malformed URL): handed to the calling thread.
+            failure.append(error)
+        else:
+            answered.append(True)
+
+    # httpx's timeout is per phase and does not cover DNS resolution, so the probe runs in a
+    # daemon thread joined for the total bound; a hung lookup is abandoned, not waited on.
+    worker = threading.Thread(target=probe, name="live-llm-probe", daemon=True)
+    worker.start()
+    worker.join(REACHABILITY_TIMEOUT_SECONDS)
+    if failure:
+        raise failure[0]
+    return answered == [True]
+
+
+@pytest.fixture
+def live_server() -> None:
+    """Skip the requesting test, naming the URL, when the live server is unreachable (DEC-F018-10)."""
+    if not _live_server_reachable():
+        pytest.skip(f"live LLM server unreachable at {LIVE_URL}")
+
 SHORT_PROMPT = [ChatMessage(role="user", content="Reply with one short friendly sentence.")]
 
 
@@ -64,6 +121,7 @@ def _live_gateway() -> LlmGateway:
     return LlmGateway(LIVE_KIND, LIVE_URL, None, LIVE_TIMEOUT_SECONDS)
 
 
+@pytest.mark.usefixtures("live_server")
 def test_live_server_probes_reachable_with_models__S035_005_DoD4() -> None:
     """[manual/live] DoD-4: probing the live server reports reachable with a non-empty model list."""
     result = asyncio.run(_live_gateway().probe())
@@ -72,6 +130,7 @@ def test_live_server_probes_reachable_with_models__S035_005_DoD4() -> None:
     assert LIVE_EMBED_MODEL in result.model_names
 
 
+@pytest.mark.usefixtures("live_server")
 def test_live_embedding_returns_one_vector_per_input_in_order__S035_005_DoD4() -> None:
     """[manual/live] DoD-4: embedding returns a non-empty vector per input text."""
     vectors = asyncio.run(_live_gateway().embed(LIVE_EMBED_MODEL, ["the cat sat", "a dog ran"]))
@@ -95,6 +154,7 @@ def test_closed_port_embed_fails_fast_as_unreachable__S035_005_DoD4() -> None:
 
 
 @needs_chat_model
+@pytest.mark.usefixtures("live_server")
 def test_live_complete_returns_text__S035_005_DoD5() -> None:
     """[manual/live] DoD-5: ``complete`` returns non-empty text for a short prompt."""
     text = asyncio.run(_live_gateway().complete(LIVE_CHAT_MODEL, SHORT_PROMPT))
@@ -113,6 +173,7 @@ async def _drain_compose(gateway: LlmGateway) -> list[object]:
 
 
 @needs_chat_model
+@pytest.mark.usefixtures("live_server")
 def test_live_compose_without_tools_streams_text__S035_005_DoD5() -> None:
     """[manual/live] DoD-5: a no-tool ``compose`` streams at least one ``ComposeText`` and ends cleanly.
 
@@ -165,6 +226,7 @@ async def _drain_rejection_prompt(gateway: LlmGateway) -> list[object]:
 
 
 @needs_chat_model
+@pytest.mark.usefixtures("live_server")
 def test_live_rejection_is_yielded_and_the_exchange_continues__S035_006_DoD15() -> None:
     """[manual/live] S035 006 DoD-15: when the real model calls a tool that was not offered, the
     gateway yields a `ComposeRejected` (the compose source's `tool_start` + `tool_fail`) and the

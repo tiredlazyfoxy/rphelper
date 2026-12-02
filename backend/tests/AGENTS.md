@@ -143,7 +143,7 @@ See also: docs/architecture/backend-structure.md
 ## Conventions
 
 - Live tests are opt-in: `pytest -m live`. The default run deselects `live` (`addopts` carries `-m 'not live'`) and needs no network.
-- `LLAMA_SWITCH_URL` points the live suite at a real llama-swap, given with or without the `/v1` suffix; without it the live tests skip (DEC-035-12).
+- `LLAMA_SWITCH_URL` points the live suite at a real llama-swap, given with or without the `/v1` suffix; it defaults to `http://india.loc:9292` and a set value overrides it. The server-dependent live tests (those using the `live_server` fixture) skip, with a reason naming the URL, when it is unreachable (one lazy 5-second probe per process); the closed-port tests need no server and always run (DEC-arch-live-llm-server-2, DEC-arch-live-llm-server-3).
 - `LLAMA_SWITCH_CHAT_MODEL` names the chat model for the live `complete`, `compose` and model-side-rejection checks; those checks skip without it.
 - Configure `Settings` through its `RPHELPER_*` environment variables (`monkeypatch.setenv`), not keyword arguments: its fields carry a `validation_alias` and no `populate_by_name`, so `Settings(data_dir=...)` is silently ignored.
 - Keep each registry delta test in the shape `set(tables) - PRE_<n>_TABLES - LATER_THAN_<n>_TABLES == NEW_<n>_TABLES` (`test_db_schema.py`); a feature that adds a table appends it to every earlier `LATER_THAN_<n>_TABLES` set.
