@@ -598,6 +598,13 @@ edited independently of the files (`AGENTS.md`).
 | DEC-F016-2 | The user-role row body is wrapped in a Mantine `Box` with `c="dimmed"` | accepted | fast/016.own-text-muted | — |
 | DEC-F016-3 | Settled entries, the live reply and accent chips keep their colours | accepted | fast/016.own-text-muted | — |
 | DEC-F016-4 | Test hook: `data-tone="muted"` on the wrapper | accepted | fast/016.own-text-muted | — |
+| DEC-F017-1 | Test-support helpers are the Source files; the spec is the Test file | accepted | fast/017.admin-users-browser-tests | — |
+| DEC-F017-2 | Preconditions through the API, the action under test through the UI; a second browser context for the other user | accepted | fast/017.admin-users-browser-tests | — |
+| DEC-F017-3 | Unique usernames per test; the shared `ADMIN` account is never disabled, re-passworded or re-roled | accepted | fast/017.admin-users-browser-tests | — |
+| DEC-F017-4 | Every test goes through at least one new helper, so the spec is red against the stubs | accepted | fast/017.admin-users-browser-tests | — |
+| DEC-F017-5 | Placement: session, API, gate and user-menu helpers in `fixtures.ts`; the Users-page object in `adminUsers.ts` | accepted | fast/017.admin-users-browser-tests | — |
+| DEC-F017-6 | Helpers act and read; they never assert an expected outcome | accepted | fast/017.admin-users-browser-tests | — |
+| DEC-F017-7 | A session is live when `GET /api/me` answers 200 through that context's cookies | accepted | fast/017.admin-users-browser-tests | — |
 | DEC-arch-browser-test-harness-1 | The browser suite's port pair: 8284/8293, literals in one module | accepted | arch-browser-test-harness | — |
 | DEC-arch-browser-test-harness-2 | The test Vite config is layered on the main one | accepted | arch-browser-test-harness | — |
 | DEC-arch-browser-test-harness-3 | Test-database isolation: a fixed test DB, wiped once per run, guarded at config load | accepted | arch-browser-test-harness | — |
