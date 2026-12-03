@@ -15,8 +15,9 @@
 // Deliberately absent, per D5 / D17 / D18: any Archive, Restore or "Actions for …" control
 // (archiving a session lives on the character screen only), the wall outside the ready
 // branch (016 D1), and any notification API import — the failure branch renders its one
-// fixed sentence inline with a Retry. The header's title-row button is 016's "Open notes";
-// 017's `SessionConfigBar` (model picker, tool badges, gear) follows the title row.
+// fixed sentence inline with a Retry. The header's title-row button is 016's "Open notes".
+// 017's `SessionConfigBar` (model picker, tool badges, gear) is not in the header: fast/020
+// (DEC-F020-1) hands it to `SessionStream`'s `aboveComposer` slot, directly above the composer.
 // Feature 034, step 006 (DEC-034-10/-11/-14): the title row also carries "Rename session",
 // which swaps the title for the in-place `SessionNameEditor`; the answer is applied to this
 // screen's session and to the workspace `SessionsState` threaded in as `sessions`.
@@ -114,7 +115,8 @@ export const SessionScreen = observer(function SessionScreen(
   // 016 D2: one wall state per mount (pin re-read from the record, `open` starts false).
   // Hooks run in every branch; only the ready branch renders anything from them.
   const [wall] = useState(() => createNoteWallState(storage));
-  // 017 D16: one configuration state shared by the header bar and the composer's Send gate.
+  // 017 D16: one configuration state shared by the configuration bar (above the composer,
+  // fast/020) and the composer's Send gate.
   // The screen makes no request for it; the bar loads it when it mounts (ready render only).
   const [configState] = useState(() => new SessionConfigState(props.sessionId));
   const narrow =
@@ -306,15 +308,16 @@ export const SessionScreen = observer(function SessionScreen(
               />
             )}
           </Group>
-          {/* 017 D16: the session configuration bar, the header's last child. */}
-          <SessionConfigBar state={configState} />
         </Stack>
         {/* 013 D13: the stream (record, ruler, kind switch, zone, composer) — for archived
             sessions too (R6). "No entries yet." is now the record's empty line. 017 D17: the
-            Send gate's reason comes from the configuration state. */}
+            Send gate's reason comes from the configuration state. fast/020 (DEC-F020-1,
+            DEC-F020-3): the configuration bar rides in the stream's slot right above the
+            composer, so it mounts — and starts its reads — only once the stream is ready. */}
         <SessionStream
           sessionId={props.sessionId}
           sendBlockedReason={sendBlockedReason(configState)}
+          aboveComposer={<SessionConfigBar state={configState} />}
           focusEntryId={focusEntryId}
           firstReply={firstReply}
           storage={storage}

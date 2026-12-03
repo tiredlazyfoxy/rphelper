@@ -26,11 +26,11 @@ The `app` Vite entry — the roleplayer's workspace: the shell and tree, charact
 - `MessageBody.tsx` — the one message renderer with "plain", "decision" and "painted" variants.
 - `NoteWallLayout.tsx` — the session screen's stream column plus the pinnable / closable note wall.
 - `SearchScreen.tsx` — the my-search results page at `/search`.
-- `SessionConfigBar.tsx` — the session header's configuration bar (model picker, tool badges).
+- `SessionConfigBar.tsx` — the session configuration bar (model picker, tool badges, gear opening the configuration modal), shown directly above the session composer.
 - `SessionConfigModal.tsx` — the session configuration modal.
 - `SessionNameEditor.tsx` — the inline "Session name" input that renames a session in place, editing a host-owned `SessionRenameState`.
-- `SessionScreen.tsx` — centre column of `/sessions/:id`: header (with "Rename session", applied to the workspace `SessionsState`) plus the session stream.
-- `SessionStream.tsx` — the session stream: owns one `StreamState` and renders record, ruler, kind switch, zone and composer.
+- `SessionScreen.tsx` — centre column of `/sessions/:id`: header (with "Rename session", applied to the workspace `SessionsState`) plus the session stream, to which it hands the `SessionConfigBar` for the slot above the composer.
+- `SessionStream.tsx` — the session stream: owns one `StreamState` and renders record, ruler, kind switch, zone and composer, plus a host-supplied optional `aboveComposer` slot just before the composer once the stream is ready.
 - `SessionsSection.tsx` — the character page's "Sessions" section (list, archive / restore, export, import); its rows follow renames made elsewhere in the workspace.
 - `SettingsScreen.tsx` — the `/settings` screen: languages form and the user's own notes.
 - `SetupCreateForm.tsx` — the Setups section's inline create form.
@@ -70,7 +70,7 @@ The `app` Vite entry — the roleplayer's workspace: the shell and tree, charact
 - `searchApi.ts` — the my-search wire surface.
 - `searchState.ts` — the results page's state and helpers.
 - `sessionConfigDraft.ts` — the session configuration modal's draft.
-- `sessionConfigState.ts` — the session configuration state shared by the header bar and Send gate.
+- `sessionConfigState.ts` — the session configuration state shared by the configuration bar and the Send gate.
 - `sessionLabel.ts` — the session display-label module: `sessionLabel` (the stored name, else the local start date), `formatLocalDate`, `formatLocalDateTime`.
 - `sessionRenameState.ts` — in-place session rename state, one per host (tree, session header): `SessionRenameState` plus `beginRename` / `cancelRename` / `commitRename`.
 - `sessionScreenState.ts` — the session screen's state and load.
@@ -90,7 +90,7 @@ The `app` Vite entry — the roleplayer's workspace: the shell and tree, charact
 - `treeCollapse.ts` — the persisted collapsed-characters record.
 - `workspaceLayout.ts` — the persisted workspace-layout record.
 
-See also: docs/architecture/frontend-structure.md, docs/architecture/session-stream.md, docs/architecture/workspace-shell.md
+See also: docs/architecture/frontend-structure.md, docs/architecture/session-stream.md, docs/architecture/workspace-shell.md; DEC-F020-1..6 (`docs/decisions/fast-020.config-bar-above-composer.md`)
 
 <!-- agent-ready:end -->
 

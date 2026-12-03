@@ -7,6 +7,8 @@
 // to `StreamRecord`, and disposes it — aborting every pending translate request — on unmount.
 // Feature 029, step 006 (D8): it also forwards an optional `focusEntryId` straight through to
 // `StreamRecord`. It deliberately reads no router hook — `SessionScreen` owns the URL.
+// fast/020 (DEC-F020-2): an optional opaque `aboveComposer` slot, rendered in the ready column
+// immediately before `Composer` — `SessionScreen` puts the session configuration bar there.
 import type * as React from "react";
 import { useEffect, useRef, useState } from "react";
 import { observer } from "mobx-react-lite";
@@ -39,6 +41,15 @@ export type SessionStreamProps = {
   firstReply?: boolean;
   /** The persisted-layout storage, passed unchanged to `Composer`. Defaults to null. */
   storage?: LayoutStorage | null;
+  /**
+   * fast/020 (DEC-F020-2, DEC-F020-5): host-supplied content rendered once in the ready
+   * branch only, inside the centred 720px column, immediately before `Composer`, with nothing
+   * between the two. `SessionScreen` passes the session configuration bar through it so the
+   * bar sits right above the text box. **Optional; absent means nothing extra is rendered.**
+   * Not rendered while the stream is loading or after its read failed. The stream treats it
+   * as opaque: it does not inspect it and knows nothing about session configuration.
+   */
+  aboveComposer?: React.ReactNode;
 };
 
 /** The ruler's visible label and accessible name — the stream's only separator (D12). */
@@ -51,7 +62,10 @@ const RULER_LABEL = "Current zone";
 const COVERAGE_BANNER_TEXT =
   "Search coverage is incomplete. Your latest change was saved, but it could not be indexed for search.";
 
-/** The session's record, ruler, kind switch, zone and composer (D12, D13, D15). */
+/**
+ * The session's record, ruler, kind switch, zone and composer (D12, D13, D15); once ready, the
+ * host's optional `aboveComposer` content sits directly before the composer (fast/020).
+ */
 export const SessionStream = observer(function SessionStream(
   props: SessionStreamProps,
 ): React.JSX.Element {
@@ -138,6 +152,9 @@ export const SessionStream = observer(function SessionStream(
         <Divider label={RULER_LABEL} labelPosition="center" aria-label={RULER_LABEL} />
         <KindSwitch state={state} />
         <ZoneList state={state} signal={signal} />
+        {/* fast/020 (DEC-F020-2, DEC-F020-5): the host's slot, immediately before the composer
+            with nothing between them; only this ready branch renders it. Absent → nothing. */}
+        {props.aboveComposer}
         <Composer
           state={state}
           signal={signal}

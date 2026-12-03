@@ -735,6 +735,129 @@ export async function readCharacterModelOptions(page: Page, characterId: string)
   return labels.map((label) => label.trim());
 }
 
+/**
+ * Starts a session for the character through `POST /api/characters/{id}/sessions` with an empty
+ * body (fast/020, DEC-F020-9).
+ * @param session An API session signed in as the character's owner.
+ * @param characterId The character's id.
+ * @returns The new session's id (a decimal string).
+ * @throws On any non-success answer.
+ */
+export async function startSessionViaApi(
+  session: APIRequestContext,
+  characterId: string,
+): Promise<string> {
+  const path = `/api/characters/${encodeURIComponent(characterId)}/sessions`;
+  const response = await session.post(path, { data: {} });
+  if (!response.ok()) {
+    throw await apiFailure(`POST ${path}`, response);
+  }
+  const body = (await response.json()) as { id?: unknown };
+  // Ids are strings on the wire; `String` only guards against a numeric id slipping through.
+  return String(body.id);
+}
+
+/**
+ * Sets a session's name through `PATCH /api/sessions/{id}`. Without a name the session's title
+ * heading shows a date, so a spec that finds the heading by name sets one first (DEC-F020-12).
+ * @param session An API session signed in as the session's owner.
+ * @param sessionId The session's id.
+ * @param name The name to set.
+ * @throws On any non-success answer.
+ */
+export async function nameSessionViaApi(
+  session: APIRequestContext,
+  sessionId: string,
+  name: string,
+): Promise<void> {
+  const path = `/api/sessions/${encodeURIComponent(sessionId)}`;
+  const response = await session.patch(path, { data: { name } });
+  if (!response.ok()) {
+    throw await apiFailure(`PATCH ${path}`, response);
+  }
+}
+
+/**
+ * Files one partner entry through `POST /api/sessions/{id}/entries`. The entry is born settled and
+ * needs no LLM or embedding model (with none, the call degrades rather than fails).
+ * @param session An API session signed in as the session's owner.
+ * @param sessionId The session's id.
+ * @param text The entry's text.
+ * @throws On any non-success answer.
+ */
+export async function filePartnerEntryViaApi(
+  session: APIRequestContext,
+  sessionId: string,
+  text: string,
+): Promise<void> {
+  const path = `/api/sessions/${encodeURIComponent(sessionId)}/entries`;
+  const response = await session.post(path, { data: { kind: "partner", text } });
+  if (!response.ok()) {
+    throw await apiFailure(`POST ${path}`, response);
+  }
+}
+
+/**
+ * Navigates the page to the session screen `/sessions/<sessionId>` and reports which entry the
+ * document settled in (`currentEntry`). Uses the `commit` wait: the app entry may redirect a
+ * signed-out visitor to the login page before `load`.
+ * @param page A page, normally in a browser context signed in as the session's owner.
+ * @param sessionId The session's id.
+ * @returns The entry the document settled in.
+ * @throws When none settles within the timeout.
+ */
+export async function openSessionScreen(page: Page, sessionId: string): Promise<Entry> {
+  await page.goto(`/sessions/${encodeURIComponent(sessionId)}`, { waitUntil: "commit" });
+  return currentEntry(page);
+}
+
+/** The `app` workspace's scroll container's scroll position and sizes, in CSS pixels. */
+export interface StreamScrollMetrics {
+  scrollTop: number;
+  scrollHeight: number;
+  clientHeight: number;
+}
+
+/**
+ * The `app` workspace's scroll container. The page itself does not scroll; `.app-stream` does,
+ * and it has no role or label, hence the one class selector (DEC-F020-11, DEC-F020-12).
+ */
+function appStream(page: Page): Locator {
+  return page.locator(".app-stream");
+}
+
+/**
+ * Reads `.app-stream`'s scroll top, scroll height and client height.
+ * @param page A page showing the app workspace.
+ * @returns The metrics as read now.
+ * @throws When `.app-stream` cannot be found.
+ */
+export async function readStreamScrollMetrics(page: Page): Promise<StreamScrollMetrics> {
+  return appStream(page).evaluate((element) => ({
+    scrollTop: element.scrollTop,
+    scrollHeight: element.scrollHeight,
+    clientHeight: element.clientHeight,
+  }));
+}
+
+/**
+ * Scrolls `.app-stream` to its end and reads its metrics afterwards.
+ * @param page A page showing the app workspace.
+ * @returns The metrics read after the scroll has been laid out.
+ * @throws When `.app-stream` cannot be found.
+ */
+export async function scrollStreamToBottom(page: Page): Promise<StreamScrollMetrics> {
+  await appStream(page).evaluate(async (element) => {
+    // `instant`, so a CSS `scroll-behavior: smooth` cannot leave the scroll mid-animation; then two
+    // animation frames, so the boxes read next reflect the scrolled layout.
+    element.scrollTo({ top: element.scrollHeight, behavior: "instant" });
+    await new Promise<void>((resolve) => {
+      requestAnimationFrame(() => requestAnimationFrame(() => resolve()));
+    });
+  });
+  return readStreamScrollMetrics(page);
+}
+
 /** A drift-report row's status, as the admin database API reports it. */
 export type DriftStatus = "in_sync" | "missing" | "drifted";
 
