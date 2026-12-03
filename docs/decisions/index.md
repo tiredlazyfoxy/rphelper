@@ -623,6 +623,7 @@ edited independently of the files (`AGENTS.md`).
 | DEC-F019-5 | "Kept" and "exactly as it was" are read from the file; the action helpers report what happened | accepted | fast/019.admin-database-browser-tests | — |
 | DEC-F019-6 | The rebuild: one live completion test, one offline no-designation test; a 60-second wait | accepted | fast/019.admin-database-browser-tests | — |
 | DEC-F019-7 | Report tolerances: status by DOM text, cells by part, the ten tables by presence | accepted | fast/019.admin-database-browser-tests | — |
+| DEC-F019-8 | Export and Import on the Database page are not browser-covered | accepted | fast/019.admin-database-browser-tests | — |
 | DEC-arch-browser-test-harness-1 | The browser suite's port pair: 8284/8293, literals in one module | accepted | arch-browser-test-harness | — |
 | DEC-arch-browser-test-harness-2 | The test Vite config is layered on the main one | accepted | arch-browser-test-harness | — |
 | DEC-arch-browser-test-harness-3 | Test-database isolation: a fixed test DB, wiped once per run, guarded at config load | accepted | arch-browser-test-harness | — |

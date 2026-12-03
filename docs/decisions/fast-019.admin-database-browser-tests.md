@@ -5,7 +5,7 @@ Playwright browser coverage of the admin Database page (FEAT-005: US-017.AC-1,
 US-018.AC-1 .. AC-7, US-019.AC-1). The behaviour under test is delivered
 (`admin-surfaces.md` § Database page — FEAT-005, DEC-007-*, DEC-F002-*). The
 pipeline split and the test-support rules are `DEC-F017-1` .. `-7`; the live
-server rules are `DEC-arch-live-llm-server-1` .. `-4` and `DEC-F018-1` .. `-9`;
+server rules are `DEC-arch-live-llm-server-1` .. `-4` and `DEC-F018-1` .. `-11`;
 all bind here unchanged. These entries settle what those leave open — chiefly how
 a test puts the test database into a state the app cannot reach through its own
 API (a missing or drifted table) and gets it back.
@@ -74,7 +74,8 @@ API (a missing or drifted table) and gets it back.
 - **Reason:** The live test is the only way to see a real completion; the offline one keeps the rebuild control covered on any machine. The live test inherits `DEC-F018-5` as it stands — fast/018 is blocked on a user decision about that entry, and if spec 04 leaves the embedding model unloaded in a full run, this test skips there.
 - **Rejected:** Seeding memos and sessions so the rebuild embeds — more live calls for no AC. Covering `llm_unreachable` — needs a designation that then becomes unreachable; no AC asks for it.
 - **Lands in:** `frontend/integration_test/adminDatabase.ts` (`rebuildIndexViaUi`); `frontend/integration_test/05-admin-database.spec.ts`
-- **Cites:** US-019.AC-1; `admin-surfaces.md` § Database page (Rebuild is always available); `DEC-F002-4`; `DEC-F018-4`, `DEC-F018-5`, `DEC-F018-8`, `DEC-F018-9`
+- **Cites:** US-019.AC-1; `admin-surfaces.md` § Database page (Rebuild is always available); `DEC-F002-4`; `DEC-F018-4`, `DEC-F018-5`, `DEC-F018-8`, `DEC-F018-9`, `DEC-F018-11`
+- **Amended 2026-12-03:** per `DEC-F018-11` (user decision) `requireLoadedEmbeddingModel` loads the embedding model on demand, so this test no longer skips when an earlier spec evicted it; it runs in whole-suite runs too, and the fast/018 block it mentions is resolved.
 
 ### DEC-F019-7 — Report tolerances: status by DOM text, cells by part, the ten tables by presence
 - **Status:** accepted
@@ -85,3 +86,14 @@ API (a missing or drifted table) and gets it back.
 - **Reason:** Exact whole-cell matches would pin formatting the ACs do not specify; presence keeps the test valid if a later feature adds a table.
 - **Lands in:** `frontend/integration_test/adminDatabase.ts` (`readDriftRow`, `readDriftRows`); `frontend/integration_test/05-admin-database.spec.ts`
 - **Cites:** US-017.AC-1; `admin-surfaces.md` § Database page (the badge renders the status word as text)
+
+### DEC-F019-8 — Export and Import on the Database page are not browser-covered
+- **Status:** accepted
+- **Stage:** — · **Feature:** fast/019.admin-database-browser-tests · **Step:** —
+- **Date:** 2026-12-03 · **Decided by:** user (at fast/019 planning)
+- **Question:** Which Database-page actions does the browser suite cover?
+- **Decision:** The spec covers the drift report, Create / Sync and the index rebuild (US-017 .. US-019); the page's Export and Import controls get no browser test.
+- **Reason:** Scope set by the user for the per-page admin browser-test features; export and import are covered by their own backend and unit tests.
+- **Rejected:** Covering Export and Import in fast/019.
+- **Lands in:** `frontend/integration_test/05-admin-database.spec.ts`
+- **Cites:** `admin-surfaces.md` § Database page; `DEC-030-9`; `DEC-031-12`
