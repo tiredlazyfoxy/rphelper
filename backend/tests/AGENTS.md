@@ -49,7 +49,7 @@ The backend pytest suite (parallel, no network; `-m live` opts into a real llama
 - `test_errors.py` — the domain error base, its wire body and handler.
 - `test_health.py` — `GET /api/health` and the health probe.
 - `test_ids.py` — the snowflake id generator.
-- `test_live_llm.py` — opt-in (`-m live`) checks of `LlmGateway` against a real llama-swap server.
+- `test_live_llm.py` — opt-in (`-m live`) checks of `LlmGateway` against a real llama-swap server (`LLAMA_SWITCH_URL`, default `http://india.loc:9292`; server-dependent checks skip when it is unreachable), plus closed-port checks that need no server.
 - `test_llm_frames.py` — SSE frame values and encoder.
 - `test_llm_gateway_boundary.py` — import boundaries over `app/`: only `llm/gateway.py` imports the `llm` library, the old httpx client stays removed, and `httpx` is imported only by `web_search/`.
 - `test_llm_gateway_complete.py` — `LlmGateway.complete` and its failure mapping.
@@ -136,14 +136,14 @@ The backend pytest suite (parallel, no network; `-m live` opts into a real llama
 - `test_web_search_tool.py` — the `web_search` tool adapter.
 - `test_zone_message_insert.py` — the shared zone insert in the messages service.
 
-See also: docs/architecture/backend-structure.md
+See also: docs/architecture/backend-structure.md; DEC-arch-live-llm-server-2, DEC-arch-live-llm-server-3
 
 <!-- agent-ready:end -->
 
 ## Conventions
 
 - Live tests are opt-in: `pytest -m live`. The default run deselects `live` (`addopts` carries `-m 'not live'`) and needs no network.
-- `LLAMA_SWITCH_URL` points the live suite at a real llama-swap, given with or without the `/v1` suffix; without it the live tests skip (DEC-035-12).
+- `LLAMA_SWITCH_URL` points the live suite at a real llama-swap, given with or without the `/v1` suffix; it defaults to `http://india.loc:9292` and a set value overrides it. The server-dependent live tests (those using the `live_server` fixture) skip, with a reason naming the URL, when it is unreachable (one lazy 5-second probe per process); the closed-port tests need no server and always run (DEC-arch-live-llm-server-2, DEC-arch-live-llm-server-3).
 - `LLAMA_SWITCH_CHAT_MODEL` names the chat model for the live `complete`, `compose` and model-side-rejection checks; those checks skip without it.
 - Configure `Settings` through its `RPHELPER_*` environment variables (`monkeypatch.setenv`), not keyword arguments: its fields carry a `validation_alias` and no `populate_by_name`, so `Settings(data_dir=...)` is silently ignored.
 - Keep each registry delta test in the shape `set(tables) - PRE_<n>_TABLES - LATER_THAN_<n>_TABLES == NEW_<n>_TABLES` (`test_db_schema.py`); a feature that adds a table appends it to every earlier `LATER_THAN_<n>_TABLES` set.

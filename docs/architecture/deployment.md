@@ -22,6 +22,17 @@ else significant about them.
 | Vite dev server | 8194 | **8193** |
 | nginx host-published by compose | 8194 → :80 | **8193** → :80 |
 | nginx in-container `listen` | 80 | **80** (container-internal, never collides) |
+| browser-test uvicorn / FastAPI | — | **8284** |
+| browser-test Vite dev server | — | **8293** |
+
+**The browser-test pair is a separate, dedicated pair — the dev pair plus 100**,
+and it has no BookWriter counterpart. It belongs to the browser integration
+suite's own stack ("Browser-test stack" under "Dev topology" below). A distinct
+pair is what lets the suite run while any dev launch path is up, and it means the
+suite's frontend can never reach the dev backend — and through it the main
+database. It is therefore **not subject to the "run one at a time" constraint on
+8193** below. Like every other port here, the pair is a hardcoded literal, not a
+setting. As with the dev pair, nothing else about the numbers is significant.
 
 **Known constraint, inherited and preserved:** the host-run Vite dev server and
 the dev compose publish **the same number** (8193), and so does the prod compose's
@@ -189,6 +200,91 @@ line**:
   ("Access-log lines record the path without its query string", below).
 
 The backend's own access log (`[api]`) is separate and unchanged.
+
+### Browser-test stack — a fourth, separate pair
+
+The browser integration suite (`frontend/integration_test/`) **boots its own
+stack**. It is started by the suite's Playwright configuration and is **not one
+of the three launch paths** above. It has the same shape — a Vite dev server
+proxying `/api` to uvicorn — on the browser-test pair ("Ports" above):
+
+```
+Chromium ──► Vite :8293 ──/api──► uvicorn :8284 ──► frontend/integration_test/.test_db/test.sqlite
+                          proxy          │
+                                         └─ LLM-dependent specs only, through a connection
+                                            the spec registers in the admin UI ──► live LLM server (LAN)
+```
+
+The test Vite server runs the main dev configuration with only its port and its
+`/api` proxy target overridden. Entry routing and the dev request log therefore
+behave exactly as they do in dev, and the main configuration stays untouched.
+
+Three cross-cutting rules hold for the suite:
+
+- **It runs only against its own test database, fresh on every run.** The
+  suite's backend never reads or writes the main database — the repo's `data/`,
+  the backend's own working data, or the prod `/data` volume. **The suite never
+  runs against an application server it did not start itself**: the backend and
+  the UI it drives are always the pair its own configuration booted, and if a
+  browser-test port is already taken, it refuses to start rather than attaching
+  to whatever answers there, because that server could be serving the main
+  database. A fresh database per run also makes the first-run bootstrap flow
+  testable. The rule concerns the application's own servers and its database;
+  the live LLM server (next bullet) is the one named exception — it is not an
+  RPHelper server and holds none of its data.
+- **Its one external dependency is the live LLM server, and only the
+  LLM-dependent specs use it.** The backend under test reaches it **only through
+  a connection a spec registers in the admin UI** — the same path production
+  uses. Nothing about the server is injected into the application's environment
+  or configuration, so the app under test is configured exactly as a fresh
+  instance is. Those specs **skip** when the server is unreachable, so the rest
+  of the suite runs offline ("Live LLM server for tests" below).
+- **It never enters the image.** The suite, its configuration and its reports are
+  excluded from the image build context, so neither the specs nor the test
+  database reach the frontend build stage. The runtime image only receives the
+  built `dist/` anyway.
+
+The mechanism — the database location, the wipe, the guards and the single
+worker — is `DEC-arch-browser-test-harness-1` .. `-4`; the live-server rules are
+`DEC-arch-live-llm-server-1` .. `-4`.
+
+### Live LLM server for tests
+
+**The project has one live LLM server for tests**: the user's llama-swap on the
+dev LAN, at `http://india.loc:9292`. It serves chat models and an embedding
+model. **Two suites use it, and nothing else does**:
+
+- the backend's **opt-in live tests** (`pytest -m live`), and
+- the **LLM-dependent specs of the browser suite** — the admin LLM Servers page
+  (register a server, test the connection, enable models, designate the
+  embedding model) and the admin Database page's vector-index rebuild.
+
+**A real server, not a fake one.** It is always available on the dev LAN and
+exercises the real protocol end to end — model listing, embeddings and chat. A
+stub server would be a new component with its own fidelity burden to the
+llama-swap / OpenAI shape, and it would drift from the thing it imitates. No
+fake LLM server is built (`DEC-arch-live-llm-server-1`).
+
+**Location: `LLAMA_SWITCH_URL`, defaulting to the LAN server when unset**; a set
+variable overrides it. **One variable for both suites**, so the backend live
+tests and the browser specs cannot silently point at different servers, and the
+live tests run on the dev LAN without per-shell setup
+(`DEC-arch-live-llm-server-2`). It is a **test-side variable, not an application
+setting**: it is read by the test suites only and never reaches the
+application's environment. In the browser suite the URL reaches the backend
+under test only as the connection a spec registers (above,
+`DEC-arch-live-llm-server-4`).
+
+**An unreachable server skips, it never fails.** Each LLM-dependent test skips
+with a reason naming the URL; every other test stays offline, and **the
+backend's default run is unchanged** — it deselects the live tests and keeps its
+no-network guard. An offline machine or a down server must not turn either suite
+red for a reason unrelated to the code (`DEC-arch-live-llm-server-3`).
+
+**Flip condition:** the suites must run somewhere the LAN server is not
+reachable and the LLM-dependent tests must actually run there — then a reachable
+server, or a stand-in, has to be designed. Until then, skipping is the defined
+outcome off the LAN.
 
 ---
 
@@ -707,7 +803,9 @@ requesting an asset bundle that no longer exists after a deploy. `no-cache`
   would break the moment the app is launched from elsewhere.
 - **Ports are hardcoded literals**, not environment variables — in `start.ps1`,
   `start.sh`, the dev compose `docker-compose.yml`, the prod compose
-  `docker-compose.prod.yml`, the `Dockerfile` and `vite.config.ts`. The sibling
+  `docker-compose.prod.yml`, the `Dockerfile` and `vite.config.ts`, and for the
+  browser-test pair in the suite's one ports module,
+  `frontend/integration_test/ports.ts` (`DEC-arch-browser-test-harness-1`). The sibling
   project's convention, preserved for a concrete reason: the Vite proxy target and
   the uvicorn bind port must agree, and making both configurable creates a way for
   them to disagree while every config file still looks correct. They are topology,
@@ -762,6 +860,9 @@ requesting an asset bundle that no longer exists after a deploy. `no-cache`
 - **`DOCKER_STORE` is a build-and-deploy variable, not an application setting.**
   It is read only by `build.sh` and `deploy.sh` ("Build and deploy" above), on
   both machines, and never reaches the container.
+- **`LLAMA_SWITCH_URL` is a test variable, not an application setting.** It
+  locates the live LLM server for tests and is read by the test suites only
+  ("Live LLM server for tests" above).
 
 ---
 
@@ -1059,6 +1160,24 @@ path.
 ---
 
 ## Decision history
+
+### 2026-12-03 — tests use one live LLM server on the LAN
+
+Architect session, user-confirmed. The backend's opt-in live tests and the
+browser suite's LLM-dependent specs share one live llama-swap on the LAN,
+located by `LLAMA_SWITCH_URL` with the LAN server as its default; no fake LLM
+server is built. LLM-dependent tests skip when it is unreachable, and the
+browser suite's backend reaches it only through a connection registered in the
+admin UI. The browser-test stack's "never a server it did not start itself" rule
+is narrowed to the application's own servers ("Browser-test stack", "Live LLM
+server for tests" above). `DEC-arch-live-llm-server-1` .. `-4`.
+
+### 2026-12-02 — the browser-test stack gets its own port pair and test database
+
+Architect session, user-confirmed. The browser integration suite boots a fourth,
+separate stack on 8284/8293 against its own test database, fresh per run, and is
+excluded from the image build context ("Ports", "Browser-test stack" above).
+`DEC-arch-browser-test-harness-1` .. `-4`.
 
 ### 2026-11-09 — the `llm-client` pin moves to `v0.2.1`
 

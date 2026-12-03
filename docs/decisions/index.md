@@ -491,7 +491,7 @@ edited independently of the files (`AGENTS.md`).
 | DEC-035-9 | Probe builds its library client with an empty model name | accepted | 035.llm-client-gateway | — |
 | DEC-035-10 | `compose` uses the tool loop even when no tool is offered | accepted | 035.llm-client-gateway | — |
 | DEC-035-11 | Base-URL normalisation rule | accepted | 035.llm-client-gateway | — |
-| DEC-035-12 | Live tests port to the gateway, `kind` `llamaswap` | accepted | 035.llm-client-gateway | — |
+| DEC-035-12 | Live tests port to the gateway, `kind` `llamaswap` | accepted; superseded in part by DEC-arch-live-llm-server-2 | 035.llm-client-gateway | — |
 | DEC-035-13 | Two unlisted probe-type importers move to the gateway in step 002 | accepted | 035.llm-client-gateway | — |
 | DEC-035-14 | Five unlisted test modules follow step 002's interface | accepted | 035.llm-client-gateway | — |
 | DEC-035-15 | Step 001 DoD-14's client-module identity check is retired with client.py | accepted | 035.llm-client-gateway | — |
@@ -598,6 +598,40 @@ edited independently of the files (`AGENTS.md`).
 | DEC-F016-2 | The user-role row body is wrapped in a Mantine `Box` with `c="dimmed"` | accepted | fast/016.own-text-muted | — |
 | DEC-F016-3 | Settled entries, the live reply and accent chips keep their colours | accepted | fast/016.own-text-muted | — |
 | DEC-F016-4 | Test hook: `data-tone="muted"` on the wrapper | accepted | fast/016.own-text-muted | — |
+| DEC-F017-1 | Test-support helpers are the Source files; the spec is the Test file | accepted | fast/017.admin-users-browser-tests | — |
+| DEC-F017-2 | Preconditions through the API, the action under test through the UI; a second browser context for the other user | accepted | fast/017.admin-users-browser-tests | — |
+| DEC-F017-3 | Unique usernames per test; the shared `ADMIN` account is never disabled, re-passworded or re-roled | accepted | fast/017.admin-users-browser-tests | — |
+| DEC-F017-4 | Every test goes through at least one new helper, so the spec is red against the stubs | accepted | fast/017.admin-users-browser-tests | — |
+| DEC-F017-5 | Placement: session, API, gate and user-menu helpers in `fixtures.ts`; the Users-page object in `adminUsers.ts` | accepted | fast/017.admin-users-browser-tests | — |
+| DEC-F017-6 | Helpers act and read; they never assert an expected outcome | accepted | fast/017.admin-users-browser-tests | — |
+| DEC-F017-7 | A session is live when `GET /api/me` answers 200 through that context's cookies | accepted | fast/017.admin-users-browser-tests | — |
+| DEC-F018-1 | Placement: the live server in `liveLlm.ts`, app-API setup in `fixtures.ts`, the page object in `adminLlmServers.ts` | accepted | fast/018.admin-llm-servers-browser-tests | — |
+| DEC-F018-2 | The live URL, and the base URL a spec registers | accepted | fast/018.admin-llm-servers-browser-tests | — |
+| DEC-F018-3 | Reachability: one models-listing request, 5-second timeout, checked lazily and once | accepted | fast/018.admin-llm-servers-browser-tests | — |
+| DEC-F018-4 | The test embedding model is the fixed constant `bge-large-en-v1.5.i1-Q6_K` | accepted | fast/018.admin-llm-servers-browser-tests | — |
+| DEC-F018-5 | No test ever makes llama-swap load a model | superseded in part by DEC-F018-11 | fast/018.admin-llm-servers-browser-tests | — |
+| DEC-F018-6 | The offline tests: an unreachable connection at `http://127.0.0.1:1/v1` | accepted | fast/018.admin-llm-servers-browser-tests | — |
+| DEC-F018-7 | Own servers per test, cleaned up; the instance-wide designation is set by each test that needs it | accepted | fast/018.admin-llm-servers-browser-tests | — |
+| DEC-F018-8 | Helpers wait up to 60 seconds on an action that calls the live server | accepted | fast/018.admin-llm-servers-browser-tests | — |
+| DEC-F018-9 | The red gate holds off the LAN; the verify run counts only on it | accepted | fast/018.admin-llm-servers-browser-tests | — |
+| DEC-F018-10 | The backend live module: a default URL, a lazy reachability skip, closed-port tests unconditional | accepted | fast/018.admin-llm-servers-browser-tests | — |
+| DEC-F018-11 | The embedding model may be loaded on demand | accepted | fast/018.admin-llm-servers-browser-tests | — |
+| DEC-F019-1 | Placement: the page object in `adminDatabase.ts`, tampering in `testDbTamper.ts`, the drift API in `fixtures.ts` | accepted | fast/019.admin-database-browser-tests | — |
+| DEC-F019-2 | Drift is induced from outside the app, through `node:sqlite`, on the test DB only | accepted | fast/019.admin-database-browser-tests | — |
+| DEC-F019-3 | The scenarios: `translations` missing; `models` drifted by an extra column, an extra index, or an un-castable retype | accepted | fast/019.admin-database-browser-tests | — |
+| DEC-F019-4 | Every tampering test restores the schema in a `finally`, through the app's own Sync | accepted | fast/019.admin-database-browser-tests | — |
+| DEC-F019-5 | "Kept" and "exactly as it was" are read from the file; the action helpers report what happened | accepted | fast/019.admin-database-browser-tests | — |
+| DEC-F019-6 | The rebuild: one live completion test, one offline no-designation test; a 60-second wait | accepted | fast/019.admin-database-browser-tests | — |
+| DEC-F019-7 | Report tolerances: status by DOM text, cells by part, the ten tables by presence | accepted | fast/019.admin-database-browser-tests | — |
+| DEC-F019-8 | Export and Import on the Database page are not browser-covered | accepted | fast/019.admin-database-browser-tests | — |
+| DEC-arch-browser-test-harness-1 | The browser suite's port pair: 8284/8293, literals in one module | accepted | arch-browser-test-harness | — |
+| DEC-arch-browser-test-harness-2 | The test Vite config is layered on the main one | accepted | arch-browser-test-harness | — |
+| DEC-arch-browser-test-harness-3 | Test-database isolation: a fixed test DB, wiped once per run, guarded at config load | accepted | arch-browser-test-harness | — |
+| DEC-arch-browser-test-harness-4 | Suite placement and packaging: inside the frontend package, no npm script, out of the image context | accepted | arch-browser-test-harness | — |
+| DEC-arch-live-llm-server-1 | A real LAN llama-swap, not a fake LLM server | accepted | arch-live-llm-server | — |
+| DEC-arch-live-llm-server-2 | Location and default: `LLAMA_SWITCH_URL`, defaulting to the LAN server | accepted | arch-live-llm-server | — |
+| DEC-arch-live-llm-server-3 | An unreachable server skips the LLM-dependent tests; everything else stays offline | accepted | arch-live-llm-server | — |
+| DEC-arch-live-llm-server-4 | The browser suite's backend reaches the live server only through an admin-registered connection | accepted | arch-live-llm-server | — |
 | DEC-arch-llm-client-library-1 | Adopt `llm-client` 0.2.0 as a git dependency; Responses clients only, selected by `kind` | accepted | arch-llm-client-library | architecture revision |
 | DEC-arch-llm-client-library-2 | One timeout: total time per request, default 600 s | accepted | arch-llm-client-library | architecture revision |
 | DEC-arch-llm-client-library-3 | `auth_failed` is read from the library error's message | accepted | arch-llm-client-library | architecture revision |

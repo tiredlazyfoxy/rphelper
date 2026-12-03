@@ -3,3 +3,6 @@ dist/
 coverage/
 .vitest/
 .vite/
+integration_test/.test_db/
+integration_test/.results/
+playwright-report/

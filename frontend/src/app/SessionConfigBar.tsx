@@ -1,8 +1,9 @@
-// The session header bar (feature 017, step 011, D16, UC-077): the "Session configuration"
-// group in `SessionScreen`'s ready header — the "Model" picker over the enabled models, the
-// "Tools" badges from the resolved tool values, and the gear that opens
-// `SessionConfigModal`. Loads its `SessionConfigState` on mount with an `AbortController`
-// aborted on unmount; failures render inline with a Retry, never notified.
+// The session configuration bar (feature 017, step 011, D16, UC-077): the "Session
+// configuration" group — the "Model" picker over the enabled models, the "Tools" badges from
+// the resolved tool values, and the gear that opens `SessionConfigModal`. It sits directly
+// above the session composer: `SessionScreen` passes it through `SessionStream`'s
+// `aboveComposer` slot (fast/020, DEC-F020-1). Loads its `SessionConfigState` on mount with an
+// `AbortController` aborted on unmount; failures render inline with a Retry, never notified.
 import type * as React from "react";
 import { useEffect, useRef, useState } from "react";
 import { observer } from "mobx-react-lite";

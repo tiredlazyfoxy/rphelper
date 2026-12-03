@@ -26,13 +26,15 @@ them (`uv sync` in `backend/`, `npm ci` in `frontend/`).
 ```
 Backend  (run from backend/)
   test       <py> -m pytest            # parallel (-n auto), 60s per-test limit, no network
-  live       <py> -m pytest -m live    # opt-in: real llama-swap at $LLAMA_SWITCH_URL
+  live       <py> -m pytest -m live    # opt-in: real llama-swap at $LLAMA_SWITCH_URL (default http://india.loc:9292)
   typecheck  <py> -m mypy app
   lint       <py> -m ruff check .
 Frontend (run from frontend/)
   build      npm run build
   test       npm test
   typecheck  npm run typecheck
+  browser    npx playwright test       # integration_test/ — boots its own uvicorn + Vite on 8284/8293, test DB;
+                                       # LLM-dependent specs use the same llama-swap and skip when it is unreachable
 ```
 
 Every downstream agent reads its commands from this section and nowhere else.
@@ -86,10 +88,13 @@ RPHelper/
 | uvicorn / FastAPI (dev, and loopback in prod) | **8184** |
 | Vite dev server | **8193** |
 | nginx published by compose | **8193** → container `:80` |
+| Browser-test uvicorn (`frontend/integration_test/`, test DB) | **8284** |
+| Browser-test Vite dev server | **8293** |
 
 The host-run dev servers (`start.sh`, `start.ps1`) and the dev compose publish **the same port**.
-Run one or the other, never both. Ports are hardcoded literals in `start.ps1`,
-`vite.config.ts`, the Dockerfile and compose — not environment variables. The
+Run one or the other, never both. The browser-test pair (8284 / 8293) is separate and
+may run alongside either. Ports are hardcoded literals in `start.ps1`,
+`vite.config.ts`, `frontend/integration_test/ports.ts`, the Dockerfile and compose — not environment variables. The
 frontend never receives a backend base URL; it always calls same-origin
 `/api/...`.
 
@@ -130,6 +135,10 @@ frontend never receives a backend base URL; it always calls same-origin
   `.ts` equivalent or is not added. Only generated output (`node_modules/`,
   `dist/`, `coverage/`) is exempt. `npm run typecheck` is the gate, and there is
   no linter.
+- **Browser tests use the test DB, never the main one.** `frontend/integration_test/`
+  runs against its own backend on `integration_test/.test_db/test.sqlite`, wiped each
+  run; nothing in it may read or write `backend/data/`, `data/` or the prod volume.
+  Rules: `frontend/integration_test/AGENTS.md`.
 - Requirements live in `docs/product/` and are **cited** (`FEAT-###`, `UC-###`,
   `US-###.AC-#`), never copied into architecture docs or plans.
 - Unknowns are marked `_TBD: <reason>_`. Never invent a requirement to close a

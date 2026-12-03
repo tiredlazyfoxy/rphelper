@@ -1062,9 +1062,14 @@ def get_settings() -> Settings:
 - The env file resolves **relative to the backend working directory**, matching
   what `start.ps1` and the container both set.
 - **Ports are not settings.** `8184` and `8193` are hardcoded literals in
-  `start.ps1`, `vite.config.ts`, the Dockerfile and compose (`deployment.md`):
-  they are topology, and making them configurable would create a way for the Vite
-  proxy target and the uvicorn bind to disagree.
+  `start.ps1`, `vite.config.ts`, the Dockerfile and compose, and the browser-test
+  pair `8284` / `8293` is a hardcoded literal pair in
+  `frontend/integration_test/ports.ts` (`deployment.md`): they are topology, and
+  making them configurable would create a way for the Vite proxy target and the
+  uvicorn bind to disagree. The same reasoning holds for the test pair, which is
+  why the browser suite's Vite configuration takes its proxy target from the same
+  module that supplies the port its uvicorn binds
+  (`DEC-arch-browser-test-harness-1`, `-2`).
 - **`node_id` is a setting** and is the one field the id generator reads. It is
   configurable so two instances can be given different node ids. **Its earlier
   justification — that FEAT-018 import preserves ids and therefore needs

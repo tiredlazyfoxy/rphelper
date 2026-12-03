@@ -13,3 +13,8 @@ backend/data
 docs
 .claude
 .handoffs
+# browser integration tests (Playwright) — dev-only, never in the image build
+frontend/integration_test
+frontend/playwright.config.ts
+frontend/tsconfig.integration.json
+frontend/playwright-report

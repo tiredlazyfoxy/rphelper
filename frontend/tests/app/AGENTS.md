@@ -31,11 +31,12 @@ Vitest suites for the `app` entry (`src/app/`): one or more modules per componen
 - `MessageBody.test.tsx` — the message renderer variants.
 - `NoteWallLayout.test.tsx` — the session screen's stream column and note wall layout.
 - `SearchScreen.test.tsx` — the search results page.
-- `SessionConfigBar.test.tsx` — the session header configuration bar.
+- `SessionConfigBar.test.tsx` — the session configuration bar.
 - `SessionConfigModal.test.tsx` — the session configuration modal.
 - `SessionNameEditor.test.tsx` — the inline session-name editor.
-- `SessionScreen.test.tsx` — the session screen at `/sessions/:id`.
+- `SessionScreen.test.tsx` — the session screen at `/sessions/:id` (including where the configuration bar sits).
 - `SessionStream.test.tsx` — the assembled session stream.
+- `SessionStreamComposerSlot.test.tsx` — the stream's host-supplied slot above the composer, on its own.
 - `SessionStreamCoverage.test.tsx` — the search-coverage banner above the record.
 - `SessionStreamTranslation.test.tsx` — the stream's per-mount translation state.
 - `SessionsSection.export.test.tsx` — the session row's Export item.
@@ -119,7 +120,7 @@ Vitest suites for the `app` entry (`src/app/`): one or more modules per componen
 - `treeCollapse.test.ts` — the collapsed-characters record.
 - `workspaceLayout.test.ts` — the workspace-layout record.
 
-See also: docs/architecture/frontend-structure.md
+See also: docs/architecture/frontend-structure.md; DEC-F020-7 (`docs/decisions/fast-020.config-bar-above-composer.md`)
 
 <!-- agent-ready:end -->
 

@@ -72,12 +72,17 @@ a candidate — splitting it would overturn the exception's own reason.
 | uvicorn / FastAPI (dev; loopback-only in prod) | **8184** |
 | Vite dev server | **8193** |
 | nginx published by compose | **8193** → container `:80` |
+| browser-test uvicorn / FastAPI (the browser suite's own stack) | **8284** |
+| browser-test Vite dev server (proxies `/api` → 8284) | **8293** |
 
 RPHelper = BookWriter minus 1, so both run in parallel. **The host Vite dev
 server, the dev compose and the prod compose all publish 8193 — run one at a
 time; the second fails to bind.** The dev compose runs **no nginx**: it is the
 `start.sh` pair in stock images, with 8193 published on `api`. No TLS anywhere
-(`_TBD:` in `deployment.md`).
+(`_TBD:` in `deployment.md`). **The browser-test pair (dev + 100) runs alongside
+any dev launch path** and never reaches the dev backend; it is a hardcoded
+literal pair like the rest (`deployment.md`'s "Browser-test stack",
+`DEC-arch-browser-test-harness-1`).
 
 ## Commands
 
@@ -92,7 +97,16 @@ Frontend (run from frontend/)
   build      npm run build
   test       npm test
   typecheck  npm run typecheck
+  browser    npx playwright test     # boots its own stack on 8284/8293 against the test DB
 ```
+
+**Live LLM server for tests:** one shared LAN llama-swap, located by
+`LLAMA_SWITCH_URL` (default `http://india.loc:9292`; test-side only, never an app
+setting). Used by backend `-m live` and the browser suite's LLM-dependent specs
+(reached only through a connection a spec registers in the admin UI); those
+**skip when it is unreachable**, everything else runs offline, and the default
+backend run stays no-network. No fake LLM server (`deployment.md`'s "Live LLM
+server for tests", `DEC-arch-live-llm-server-1` .. `-4`).
 
 Dev: `start.ps1 -app` (alias `-api`) and `start.ps1 -ui` (alias `-web`) in
 **separate terminals**; or `start.sh` for both in **one terminal**; or the dev
@@ -206,13 +220,18 @@ deploy.sh [--images|--config|--all] [--no-restart]    on the server, from $DOCKE
 ## Frontend toolchain, packaging and tests
 
 - **One `frontend/package.json`** — dependencies and four scripts (`build`,
-  `test`, `typecheck`, `dev`); **`package-lock.json` committed**.
-- **Two tsconfigs**: `tsconfig.json` (`strict`, `src/` + `tests/`) and
-  `tsconfig.node.json` (`vite.config.ts`). No `paths` aliases.
-  `noUnusedLocals` / `noUnusedParameters` / `noFallthroughCasesInSwitch` on;
+  `test`, `typecheck`, `dev`); **`package-lock.json` committed**. **The browser
+  suite deliberately has no script** — it runs as `npx playwright test`
+  (`DEC-arch-browser-test-harness-4`), so the count stays four.
+- **Three tsconfigs**: `tsconfig.json` (`strict`, `src/` + `tests/`),
+  `tsconfig.node.json` (`vite.config.ts`) and `tsconfig.integration.json`
+  (`strict`, `playwright.config.ts` + `integration_test/`; Node types plus the
+  DOM lib). `npm run typecheck` runs `tsc --noEmit` over all three. No `paths`
+  aliases, no `allowJs` / `checkJs` in any. `noUnusedLocals` /
+  `noUnusedParameters` / `noFallthroughCasesInSwitch` on;
   **`exactOptionalPropertyTypes` and `noUncheckedIndexedAccess` deliberately
-  OFF**. **`allowImportingTsExtensions: true` in BOTH** — legal because both are
-  `noEmit` (`DEC-F008-6`).
+  OFF**. **`allowImportingTsExtensions: true` in ALL THREE** — legal because all
+  three are `noEmit` (`DEC-F008-6`).
 - **Node-side files** (`vite.config.ts`, `frontend/dev/`) use
   **`import.meta.dirname`** — never `__dirname` — and **`.ts` relative import
   specifiers**. This supersedes plan 002's `__dirname` mandate. Under `src/`,
@@ -223,11 +242,23 @@ deploy.sh [--images|--config|--all] [--no-restart]    on the server, from $DOCKE
   **`frontend/dist`**; the Vitest block keeps **`frontend/`** as its root.
   Plugins: `react()`, then the two serve-only dev plugins (request log, entry
   routing), in that order; the one `/api` proxy rule is object-form with a
-  `configure` hook.
-- Test stack: **Vitest + Testing Library + jsdom**; `npm test` runs once and
-  exits. **No ESLint, no JS linter** — `tsc --noEmit` is the gate, and a rule a
-  linter would have grepped becomes a Vitest test.
-- **Tests live under `frontend/tests/`, outside `src/`, mirroring it.**
+  `configure` hook. The browser suite's Vite server runs
+  `integration_test/vite.config.ts`, which **layers on this file and overrides
+  only the port and the `/api` target** (`DEC-arch-browser-test-harness-2`) — so
+  this stays the one build and Vitest config.
+- **Two test stacks, disjoint:**
+  - **Vitest + Testing Library + jsdom** — `frontend/tests/`, `npm test` (runs
+    once and exits). Vitest's include is `tests/**` only, so it never picks up
+    the browser suite.
+  - **The Playwright browser integration suite** — `frontend/integration_test/`
+    (`*.spec.ts`), real Chromium, `npx playwright test` from `frontend/` with
+    **no npm script**. It boots **its own stack** (uvicorn 8284 + Vite 8293) on
+    the test database only, never the dev one (`deployment.md`'s
+    "Browser-test stack", `DEC-arch-browser-test-harness-3`, `-4`).
+
+  **No ESLint, no JS linter** — `tsc --noEmit` is the gate, and a rule a linter
+  would have grepped becomes a Vitest test.
+- **Vitest tests live under `frontend/tests/`, outside `src/`, mirroring it.**
   `frontend/tests/setup.ts` is harness source, not a test.
 - **Three convention tests to know about:** the ids scan (an `id`-suffixed binding
   annotated `number`, `parseInt`, `Number.parseInt` — no exception list, no
@@ -334,7 +365,11 @@ frontend/dev/proxyLog.ts                      dev only — the /api proxy's requ
 frontend/dev/requestLog.ts                    dev only — serve-only plugin logging every non-/api request
 frontend/dev/entryRouting.ts                  dev only — serve-only plugin mirroring nginx's entry routing
                                               + module-script src absolutizer; in no entry, never bundled
-frontend/tests/                               Vitest target — outside src/, mirrors it
+frontend/tests/                               Vitest target — outside src/, mirrors it; NOT the browser suite
+frontend/integration_test/                    Playwright browser suite (*.spec.ts) — own stack on 8284/8293,
+                                              test DB only; .test_db/ + .results/ are git-ignored run output
+frontend/playwright.config.ts                 boots the browser-test stack; the test-DB guards
+frontend/tsconfig.integration.json            types playwright.config.ts + integration_test/
 frontend/dist/{bootstrap,login,admin,app}/index.html   the emitted layout nginx resolves against
 frontend/src/global.css                       hand-written stylesheet 1 of 2 — resets only; imported by AppProviders
 frontend/src/shell.css                        hand-written stylesheet 2 of 2 — workspace layout only;

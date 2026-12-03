@@ -92,6 +92,16 @@
 // it swaps the title for the "Session name" editor; a committed name is applied from the server's
 // answer to the header and to the workspace store; a failure shows "Could not rename the
 // session." inline. Those clauses are the last block. No earlier assertion changes.
+//
+// Amended by fast feature 020 (config-bar-above-composer; DEC-F020-1..7): the "Session
+// configuration" bar no longer sits in the header. It sits in the stream's column, directly above
+// the composer, and mounts only once the stream is ready. Three earlier assertions are amended in
+// place: 011 DoD-4's header residue check no longer subtracts the bar (the header block no longer
+// holds it, and the check now also asserts that), 017 step 011 DoD-8's placement clause now
+// expects the bar outside the header block, and 017 step 011 DoD-10's loading case waits for the
+// bar after the session resolves (the bar now follows the stream's own read). The fast 020
+// clauses are the last block, under a describe naming fast 020, so their "— DoD-N" tags are
+// fast 020's.
 import { act, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { runInAction } from "mobx";
@@ -649,11 +659,11 @@ describe("the ready header names the character, the start time and the empty run
     // The header's pieces and nothing else: the character's name and a start-time label of the
     // fixed shape. Whatever is left over is the setup's place. (013 step 007: scoped to the
     // header block, because the stream's own texts now share the main region.)
-    // (017 step 011: the header's last child is now the "Session configuration" bar; its own
-    // text — the picker's label and the tool badges — is 017's, so it is subtracted first.)
+    // (fast 020: the "Session configuration" bar moved out of the header to just above the
+    // composer, so the header block holds no bar and nothing needs subtracting.)
     const header = headerBlock();
-    const configBar = within(header).queryByRole("group", { name: "Session configuration" });
-    const text = (header.textContent ?? "").replace(configBar?.textContent ?? "", "").trim();
+    expect(within(header).queryByRole("group", { name: "Session configuration", hidden: true })).toBeNull();
+    const text = (header.textContent ?? "").trim();
     expect(text).toContain(CHAR_A.name);
     expect(text).toMatch(START_LABEL_ANYWHERE);
     const residue = text.replace(CHAR_A.name, "").replace(START_LABEL_ANYWHERE, "").trim();
@@ -1798,7 +1808,9 @@ function modelsRequests(calls: Seen[]): Seen[] {
 }
 
 describe("017 step 011 — the header bar and the Send gate on the ready screen (US-107, US-105.AC-1, D16, D17)", () => {
-  it("captured model null and models []: the bar sits in the header after the heading and before the composer; the composer shows the no-model reason and Send stays disabled after typing — DoD-8", async () => {
+  // Amended by fast 020 (DEC-F020-1): the bar is no longer in the header block; it sits after the
+  // heading and before the composer, in the stream's column.
+  it("captured model null and models []: the bar sits after the heading, outside the header, and before the composer; the composer shows the no-model reason and Send stays disabled after typing — DoD-8", async () => {
     const user = newUser();
     serveConfigured(
       {
@@ -1812,7 +1824,7 @@ describe("017 step 011 — the header bar and the Send gate on the ready screen 
 
     const bar = configBar();
     const heading = within(mainRegion()).getByRole("heading", { name: START_LABEL_HEADING });
-    expect(headerBlock().contains(bar)).toBe(true);
+    expect(headerBlock().contains(bar)).toBe(false);
     expect(isAfter(heading, bar)).toBe(true);
     expect(isAfter(bar, mainComposer())).toBe(true);
     expect(bar.contains(mainComposer())).toBe(false);
@@ -1960,7 +1972,10 @@ describe("017 step 011 — the header bar and the Send gate on the ready screen 
 
     gate.resolve(jsonResponse(SESSION_A, 200));
     await flush();
-    expect(configBar()).toBeInTheDocument();
+    // fast 020 (DEC-F020-3): the bar mounts once the stream is ready, after its own read.
+    expect(
+      await within(mainRegion()).findByRole("group", { name: BAR_NAME }),
+    ).toBeInTheDocument();
   });
 
   it("Session not found renders no Session configuration group and makes no configuration or models request — DoD-10", async () => {
@@ -2380,5 +2395,253 @@ describe("034 step 006 — a failed rename from the header (DEC-034-11)", () => 
 
     expect(within(mainRegion()).queryByRole("heading", { name: NEW_NAME })).toBeNull();
     expect(storedRow(sessions, SESSION_A_ID)).toEqual(SESSION_A);
+  });
+});
+
+// ===========================================================================
+// Fast feature 020 — the session configuration bar sits directly above the composer, in the
+// stream's column, instead of in the header (UC-077, US-105; DEC-F020-1..7). Every "— DoD-N" in
+// this block is fast 020's. The bar is the group "Session configuration" (BAR_NAME); the stream's
+// landmarks are the "Current zone" separator, the "Entry kind" radiogroup and the "Composer"
+// text area.
+// ===========================================================================
+const F020_RULER = "Current zone";
+const F020_KIND_GROUP = "Entry kind";
+const F020_STREAM_FAILED_TEXT = "Could not load the stream";
+
+/** The nearest element containing both `a` and `b`. */
+function commonAncestor(a: Node, b: Node): Node {
+  let node: Node | null = a;
+  while (node !== null && !node.contains(b)) node = node.parentNode;
+  if (node === null) throw new Error("no common ancestor");
+  return node;
+}
+
+/** The session's title heading (the never-renamed fixtures' date-only label). */
+function titleHeading(): HTMLElement {
+  return within(mainRegion()).getByRole("heading", { name: START_LABEL_HEADING });
+}
+
+/**
+ * Session A with its stream reads answered by `entries` (the stream's own message read), and the
+ * zone, memo chain, configuration and models answered as `streamAnswer` does.
+ */
+function serveWithEntries(entries: () => Response | Promise<Response>) {
+  return stubBackend((request) => {
+    if (request.method === "GET" && request.path === sessionPath(SESSION_A_ID)) {
+      return jsonResponse(SESSION_A, 200);
+    }
+    if (request.method === "GET" && request.path === entriesPath(SESSION_A_ID)) return entries();
+    return streamAnswer(request, [SESSION_A_ID]) ?? notFoundResponse();
+  });
+}
+
+describe("fast 020 — the configuration bar sits directly above the composer (DEC-F020-1)", () => {
+  /** DoD-1: bar after the Current zone divider and the kind switch, before the composer text area. */
+  it("on a ready session the bar comes after the Current zone divider and the kind switch, and before the composer — DoD-1", async () => {
+    serveSessions(SESSION_A);
+    renderRoute(sessionRoutePath(SESSION_A_ID), workspaceWith(CHAR_A));
+    await flush();
+
+    const main = within(mainRegion());
+    const bar = await main.findByRole("group", { name: BAR_NAME });
+    const ruler = main.getByRole("separator", { name: F020_RULER });
+    const kindSwitch = main.getByRole("radiogroup", { name: F020_KIND_GROUP });
+    const composer = mainComposer();
+
+    expect(isAfter(ruler, bar)).toBe(true);
+    expect(isAfter(kindSwitch, bar)).toBe(true);
+    expect(isAfter(bar, composer)).toBe(true);
+    expect(bar.contains(composer)).toBe(false);
+    expect(bar.contains(kindSwitch)).toBe(false);
+  });
+
+  /** DoD-2: the bar and the composer share an ancestor that does not hold the title; bar follows title. */
+  it("on a ready session the bar is not in the header: its nearest common ancestor with the composer does not hold the title, and it follows the title — DoD-2", async () => {
+    serveSessions(SESSION_A);
+    renderRoute(sessionRoutePath(SESSION_A_ID), workspaceWith(CHAR_A));
+    await flush();
+
+    const bar = await within(mainRegion()).findByRole("group", { name: BAR_NAME });
+    const title = titleHeading();
+    const shared = commonAncestor(bar, mainComposer());
+
+    expect(shared.contains(title)).toBe(false);
+    expect(isAfter(title, bar)).toBe(true);
+    expect(headerBlock().contains(bar)).toBe(false);
+  });
+
+  /** DoD-3: exactly one bar on the page, inside the main landmark. */
+  it("on a ready session there is exactly one Session configuration group, inside main — DoD-3", async () => {
+    serveSessions(SESSION_A);
+    renderRoute(sessionRoutePath(SESSION_A_ID), workspaceWith(CHAR_A));
+    await flush();
+
+    const bar = await within(mainRegion()).findByRole("group", { name: BAR_NAME });
+    expect(screen.getAllByRole("group", { name: BAR_NAME, hidden: true })).toHaveLength(1);
+    expect(mainRegion().contains(bar)).toBe(true);
+  });
+
+  /** DoD-4: the header keeps its character link, title, Rename session and Open notes, all before the bar. */
+  it("the header still shows the character link, the title, Rename session and Open notes, each before the bar — DoD-4", async () => {
+    serveSessions(SESSION_A);
+    renderRoute(sessionRoutePath(SESSION_A_ID), workspaceWith(CHAR_A));
+    await flush();
+
+    const bar = await within(mainRegion()).findByRole("group", { name: BAR_NAME });
+    const link = mainLink(CHAR_A.name);
+    const title = titleHeading();
+    const rename = within(mainRegion()).getByRole("button", { name: RENAME_BUTTON });
+    const openNotes = within(mainRegion()).getByRole("button", { name: OPEN_NOTES_NAME });
+
+    expect(link).toHaveAttribute("href", characterHref(CHAR_A_ID));
+    for (const piece of [link, title, rename, openNotes]) {
+      expect(isAfter(piece, bar)).toBe(true);
+      expect(bar.contains(piece)).toBe(false);
+    }
+  });
+});
+
+describe("fast 020 — no bar and no bar reads before the session is ready (DEC-F020-3)", () => {
+  /** DoD-5: while the session read is loading there is no bar and no configuration or models read. */
+  it("while the session read is loading there is no Session configuration group and no configuration or models read — DoD-5", async () => {
+    const gate = deferred<Response>();
+    // Only the session's own read is held; every other read would answer.
+    const { calls } = stubBackend(
+      (request) =>
+        streamAnswer(request, [SESSION_A_ID]) ??
+        (request.method === "GET" && request.path === sessionPath(SESSION_A_ID)
+          ? gate.promise
+          : notFoundResponse()),
+    );
+    renderRoute(sessionRoutePath(SESSION_A_ID), workspaceWith(CHAR_A));
+    await flush();
+
+    expect(loaders().length).toBeGreaterThan(0);
+    expect(queryAnyConfigBar()).toBeNull();
+    expect(configRequests(calls)).toEqual([]);
+    expect(modelsRequests(calls)).toEqual([]);
+
+    // Release the held read so nothing is left pending past the test.
+    gate.resolve(jsonResponse(SESSION_A, 200));
+    await flush();
+  });
+
+  /** DoD-5: Session not found shows no bar and makes no configuration or models read. */
+  it("Session not found shows no Session configuration group and makes no configuration or models read — DoD-5", async () => {
+    const { calls } = stubBackend((request) => streamAnswer(request, [SESSION_A_ID]) ?? notFoundResponse());
+    renderRoute(sessionRoutePath(SESSION_A_ID), workspaceWith(CHAR_A));
+    await flush();
+
+    expect(within(mainRegion()).getByText(NOT_FOUND_TEXT)).toBeInTheDocument();
+    expect(queryAnyConfigBar()).toBeNull();
+    expect(configRequests(calls)).toEqual([]);
+    expect(modelsRequests(calls)).toEqual([]);
+  });
+
+  /** DoD-5: a failed session read shows no bar and makes no configuration or models read. */
+  it("a failed session read shows no Session configuration group and makes no configuration or models read — DoD-5", async () => {
+    const { calls } = stubBackend((request) =>
+      request.method === "GET" && request.path === sessionPath(SESSION_A_ID)
+        ? serverError()
+        : (streamAnswer(request, [SESSION_A_ID]) ?? notFoundResponse()),
+    );
+    renderRoute(sessionRoutePath(SESSION_A_ID), workspaceWith(CHAR_A));
+    await flush();
+
+    expect(within(mainRegion()).getByText(LOAD_FAILED_TEXT)).toBeInTheDocument();
+    expect(queryAnyConfigBar()).toBeNull();
+    expect(configRequests(calls)).toEqual([]);
+    expect(modelsRequests(calls)).toEqual([]);
+  });
+});
+
+describe("fast 020 — the bar waits for the stream (DEC-F020-3, DEC-F020-5)", () => {
+  /** DoD-6: no bar while the stream's own read is pending; once ready, the bar and exactly one of each read. */
+  it("while the stream's message read is pending there is no bar; once the stream is ready the bar appears with one configuration and one models read — DoD-6", async () => {
+    const entriesGate = deferred<Response>();
+    const { calls } = serveWithEntries(() => entriesGate.promise);
+    renderRoute(sessionRoutePath(SESSION_A_ID), workspaceWith(CHAR_A));
+    await flush();
+
+    // The session is ready (its header is up) but the stream is still loading.
+    expect(titleHeading()).toBeInTheDocument();
+    expect(within(mainRegion()).queryByRole("textbox", { name: "Composer" })).toBeNull();
+    expect(queryAnyConfigBar()).toBeNull();
+
+    entriesGate.resolve(jsonResponse({ entries: [] }, 200));
+    await flush();
+
+    expect(await within(mainRegion()).findByRole("group", { name: BAR_NAME })).toBeInTheDocument();
+    expect(mainComposer()).toBeInTheDocument();
+    expect(getRequests(calls, configurationPath(SESSION_A_ID))).toHaveLength(1);
+    expect(getRequests(calls, MODELS_PATH)).toHaveLength(1);
+  });
+
+  /** DoD-6: no bar when the stream's own read failed. */
+  it("when the stream's message read failed there is no bar — DoD-6", async () => {
+    serveWithEntries(serverError);
+    renderRoute(sessionRoutePath(SESSION_A_ID), workspaceWith(CHAR_A));
+    await flush();
+
+    expect(titleHeading()).toBeInTheDocument();
+    expect(within(mainRegion()).getByText(F020_STREAM_FAILED_TEXT)).toBeInTheDocument();
+    expect(queryAnyConfigBar()).toBeNull();
+  });
+});
+
+describe("fast 020 — the moved bar on an archived session, the picker and the send gate", () => {
+  /** DoD-7: an archived session that shows the composer shows the bar above it. */
+  it("an archived session shows the Session configuration group above the composer text area — DoD-7", async () => {
+    serveSessions(ARCHIVED_SESSION);
+    renderRoute(sessionRoutePath(SESSION_A_ID), workspaceWith(CHAR_A));
+    await flush();
+
+    expect(within(mainRegion()).getByText(ARCHIVED_BADGE)).toBeInTheDocument();
+    const bar = await within(mainRegion()).findByRole("group", { name: BAR_NAME });
+    const composer = mainComposer();
+    expect(isAfter(bar, composer)).toBe(true);
+    expect(bar.contains(composer)).toBe(false);
+  });
+
+  /** DoD-8: choosing a model from the moved picker writes that model to the session's configuration. */
+  it("choosing a model from the moved picker sends the configuration write for the session with that model — DoD-8", async () => {
+    const user = newUser();
+    const { calls } = serveConfigured(
+      {
+        config: { [SESSION_A_ID]: () => jsonResponse(sessionConfiguration(REF_A), 200) },
+        models: () => jsonResponse({ models: [MODEL_A, MODEL_B] }, 200),
+        patch: () => jsonResponse(sessionConfiguration(REF_B), 200),
+      },
+      SESSION_A,
+    );
+    renderRoute(sessionRoutePath(SESSION_A_ID), workspaceWith(CHAR_A));
+    await flush();
+    await within(mainRegion()).findByRole("group", { name: BAR_NAME });
+
+    await chooseModelOption(user, LABEL_B);
+
+    const patches = calls.filter((call) => call.method === "PATCH");
+    expect(patches).toHaveLength(1);
+    expect(patches[0].path).toBe(configurationPath(SESSION_A_ID));
+    expect(patches[0].body).toEqual({ model: { server_id: S2_ID, model_name: "B" } });
+  });
+
+  /** DoD-9: the no-model send-blocked reason follows the composer text area, outside the bar. */
+  it("with no enabled model the send-blocked reason comes after the composer text area and is not inside the bar — DoD-9", async () => {
+    serveConfigured(
+      {
+        config: { [SESSION_A_ID]: () => jsonResponse(sessionConfiguration(null), 200) },
+        models: () => jsonResponse({ models: [] }, 200),
+      },
+      SESSION_A,
+    );
+    renderRoute(sessionRoutePath(SESSION_A_ID), workspaceWith(CHAR_A));
+    await flush();
+
+    const reason = await within(mainRegion()).findByText(REASON_NO_MODEL);
+    const bar = configBar();
+    expect(isAfter(mainComposer(), reason)).toBe(true);
+    expect(bar.contains(reason)).toBe(false);
   });
 });
