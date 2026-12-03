@@ -609,12 +609,13 @@ edited independently of the files (`AGENTS.md`).
 | DEC-F018-2 | The live URL, and the base URL a spec registers | accepted | fast/018.admin-llm-servers-browser-tests | — |
 | DEC-F018-3 | Reachability: one models-listing request, 5-second timeout, checked lazily and once | accepted | fast/018.admin-llm-servers-browser-tests | — |
 | DEC-F018-4 | The test embedding model is the fixed constant `bge-large-en-v1.5.i1-Q6_K` | accepted | fast/018.admin-llm-servers-browser-tests | — |
-| DEC-F018-5 | No test ever makes llama-swap load a model | accepted | fast/018.admin-llm-servers-browser-tests | — |
+| DEC-F018-5 | No test ever makes llama-swap load a model | superseded in part by DEC-F018-11 | fast/018.admin-llm-servers-browser-tests | — |
 | DEC-F018-6 | The offline tests: an unreachable connection at `http://127.0.0.1:1/v1` | accepted | fast/018.admin-llm-servers-browser-tests | — |
 | DEC-F018-7 | Own servers per test, cleaned up; the instance-wide designation is set by each test that needs it | accepted | fast/018.admin-llm-servers-browser-tests | — |
 | DEC-F018-8 | Helpers wait up to 60 seconds on an action that calls the live server | accepted | fast/018.admin-llm-servers-browser-tests | — |
 | DEC-F018-9 | The red gate holds off the LAN; the verify run counts only on it | accepted | fast/018.admin-llm-servers-browser-tests | — |
 | DEC-F018-10 | The backend live module: a default URL, a lazy reachability skip, closed-port tests unconditional | accepted | fast/018.admin-llm-servers-browser-tests | — |
+| DEC-F018-11 | The embedding model may be loaded on demand | accepted | fast/018.admin-llm-servers-browser-tests | — |
 | DEC-F019-1 | Placement: the page object in `adminDatabase.ts`, tampering in `testDbTamper.ts`, the drift API in `fixtures.ts` | accepted | fast/019.admin-database-browser-tests | — |
 | DEC-F019-2 | Drift is induced from outside the app, through `node:sqlite`, on the test DB only | accepted | fast/019.admin-database-browser-tests | — |
 | DEC-F019-3 | The scenarios: `translations` missing; `models` drifted by an extra column, an extra index, or an un-castable retype | accepted | fast/019.admin-database-browser-tests | — |

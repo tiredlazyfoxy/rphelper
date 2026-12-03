@@ -54,7 +54,7 @@ here unchanged. These entries settle what those leave open.
 - **Cites:** `DEC-arch-live-llm-server-1` (the live server serves this embedding model); US-015.AC-1 .. AC-4
 
 ### DEC-F018-5 — No test ever makes llama-swap load a model
-- **Status:** accepted
+- **Status:** superseded in part by DEC-F018-11
 - **Stage:** — · **Feature:** fast/018.admin-llm-servers-browser-tests · **Step:** —
 - **Date:** 2026-12-03 · **Decided by:** planner
 - **Question:** Calling a model llama-swap has not loaded makes it load that model (large, slow, and it evicts others). US-015.AC-1 needs a real embedding, and US-015.AC-3 / AC-4 need a model that cannot embed. Which models may the browser suite cause a call to?
@@ -112,3 +112,15 @@ here unchanged. These entries settle what those leave open.
 - **Reason:** The closed-port tests prove the failure mapping with no LAN at all, so they must not be skipped with the server tests; a lazy check keeps the default run network-free.
 - **Lands in:** `backend/tests/test_live_llm.py`; `backend/tests/AGENTS.md` § Conventions
 - **Cites:** `DEC-arch-live-llm-server-2`, `DEC-arch-live-llm-server-3`; `DEC-035-12` (already superseded in part by `DEC-arch-live-llm-server-2`; nothing further superseded here)
+
+### DEC-F018-11 — The embedding model may be loaded on demand
+- **Status:** accepted
+- **Stage:** — · **Feature:** fast/018.admin-llm-servers-browser-tests · **Step:** —
+- **Date:** 2026-12-03 · **Decided by:** user
+- **Question:** The fast/018 verify run found `DEC-F018-5` unsatisfiable: the live llama-swap keeps the chat model and the embedding model (`DEC-F018-4`) in one swap group, so the refused designation on a loaded chat model (US-015.AC-3) evicts the embedding model, and every later test that needs it skipped — US-015.AC-4's test always skipped and a run with none skipped could never happen. Loading the embedding model, by contrast, evicts nothing. May a test make llama-swap load the embedding model?
+- **Decision:** Yes, the embedding model only. `requireLoadedEmbeddingModel`, after `requireLiveServer`, reads `/running`; when it does not report the embedding model `ready`, it makes **one** embedding request for that model on the live server (`<root>/v1/embeddings`, which makes llama-swap load it) under a generous timeout of up to **120 seconds**, then reads `/running` again. It skips the current test — reason naming the model and the live URL — only when that load request fails or the model still is not reported `ready`; otherwise it returns the embedding model id as before. The chat-model half of `DEC-F018-5` is unchanged: only a chat model `/running` already reports `ready` is ever called, and no test ever loads a chat model.
+- **Reason:** User decision ("load the model and do llm test"). The embedding model is small and loading it evicts nothing, so the run still does not reshuffle the user's working models; without it, US-015.AC-4's test and every later embedding-dependent test can never run in a full suite.
+- **Rejected:** Separate llama-swap swap groups for the chat and embedding models — changes the user's server configuration. Merging the US-015.AC-3 and AC-4 tests into one — the refused call still evicts the embedding model and still breaks every later embedding test in the run.
+- **Supersedes:** `DEC-F018-5` in part — its "skips unless that model is loaded" rule for the embedding model, and its rejection of loading the embedding model on demand. Its chat-model rule, its `/running`-only discovery and its "enabling never calls" rule stand.
+- **Lands in:** `frontend/integration_test/liveLlm.ts`
+- **Cites:** `DEC-arch-live-llm-server-1`; `DEC-F018-4`; US-015.AC-1, US-015.AC-3, US-015.AC-4

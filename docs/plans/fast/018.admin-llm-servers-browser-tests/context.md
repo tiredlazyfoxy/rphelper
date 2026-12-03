@@ -1,6 +1,6 @@
 # Fast feature 018 — admin-llm-servers-browser-tests — context
 
-**Stage:** — (no roadmap entry) · **Track:** fast · **Decisions:** `docs/decisions/fast-018.admin-llm-servers-browser-tests.md` (DEC-F018-1 .. -10); binding from the sibling feature: DEC-F017-1 .. -7; implemented here: DEC-arch-live-llm-server-1 .. -4
+**Stage:** — (no roadmap entry) · **Track:** fast · **Decisions:** `docs/decisions/fast-018.admin-llm-servers-browser-tests.md` (DEC-F018-1 .. -11); binding from the sibling feature: DEC-F017-1 .. -7; implemented here: DEC-arch-live-llm-server-1 .. -4
 
 ## What this feature is
 
@@ -32,7 +32,7 @@ Architecture realized by what is under test (read, not changed): `admin-surfaces
 - `GET http://india.loc:9292/v1/models` lists 8 models, among them the embedding model **`bge-large-en-v1.5.i1-Q6_K`** (DEC-F018-4 — the fixed test embedding model, user decision) and chat models such as `Qwen3.8-27B-Uncensored-FP8.i1-Q5_K_M`.
 - llama-swap's `GET /running` (at the root, not under `/v1`) reports loaded models with state `ready` (at the check: both of the above).
 - `POST /v1/embeddings` with the embedding model → 200 with a vector. With a loaded chat model → HTTP 501 "This server does not support embeddings…", which the app turns into a refused designation.
-- **Calling a model that is not loaded makes llama-swap load it** (large, slow, evicts others). DEC-F018-5 forbids it: only models `/running` reports `ready` may be called; enabling a model never calls it.
+- **Calling a model that is not loaded makes llama-swap load it** (large, slow, evicts others). The chat model and the embedding model share one swap group: calling the chat model evicts the embedding model, while loading the embedding model evicts nothing. Only models `/running` reports `ready` may be called, except the embedding model, which may be loaded on demand (DEC-F018-5 as superseded in part by DEC-F018-11); a chat model is never loaded; enabling a model never calls it.
 - `http://127.0.0.1:1/v1` refuses immediately — the offline unreachable connection (DEC-F018-6).
 - The app's LLM request timeout is 600 s, so a black-holed host would hang a test; the suites' own reachability probe has a 5 s timeout (DEC-F018-3).
 
@@ -78,4 +78,4 @@ Existing `fixtures.ts` helpers reused: `ADMIN`, `ensureAdmin`, `uniqueUsername` 
 
 ## Open questions
 
-None. The embedding model is the user's (DEC-F018-4); every other choice is DEC-F018-1 .. -10.
+None. The embedding model is the user's (DEC-F018-4); every other choice is DEC-F018-1 .. -11.

@@ -1,6 +1,8 @@
 // The live LAN llama-swap the browser suite's LLM-dependent tests run against (DEC-F018-1): where
 // it is, which model embeds, the offline unreachable URL, the lazy reachability probe and the
 // skip-unless helpers. The only module that talks to the external LLM server, never to the app.
+// Calls no model except one embedding request that loads the embedding model on demand
+// (DEC-F018-11).
 import { test } from "@playwright/test";
 
 /** The default live server when `LLAMA_SWITCH_URL` is unset or empty (DEC-arch-live-llm-server-2). */
@@ -50,6 +52,15 @@ const MODELS_URL = `${LIVE_LLM_ROOT}/v1/models`;
 
 /** llama-swap's loaded-model report — at the root, not under `/v1` (DEC-F018-2). */
 const RUNNING_URL = `${LIVE_LLM_ROOT}/running`;
+
+/** The embeddings endpoint, called only to load `TEST_EMBEDDING_MODEL` on demand (DEC-F018-11). */
+const EMBEDDINGS_URL = `${LIVE_LLM_BASE_URL}/embeddings`;
+
+/**
+ * Bound on the one embedding request that loads the embedding model (DEC-F018-11: up to 120 s).
+ * Kept below the calling live tests' 180 s timeout so a slow load ends in a skip, not a timeout.
+ */
+const EMBEDDING_LOAD_TIMEOUT_MS = 120_000;
 
 /** The skip reason for an unreachable live server (DEC-F018-3); names the URL as resolved. */
 const UNREACHABLE_REASON = `live LLM server unreachable at ${LIVE_LLM_URL}`;
@@ -137,17 +148,52 @@ async function loadedModelIds(): Promise<string[]> {
 }
 
 /**
- * For use inside a test: `requireLiveServer`, then skips the current test — reason naming
- * `TEST_EMBEDDING_MODEL` and `LIVE_LLM_URL` — unless llama-swap's `<root>/running` reports the
- * embedding model loaded (state `ready`). Never calls the model (DEC-F018-5).
+ * Asks the live server to embed one short input with `TEST_EMBEDDING_MODEL` (`POST
+ * <base>/embeddings`, under `EMBEDDING_LOAD_TIMEOUT_MS`), which makes llama-swap load the model
+ * (DEC-F018-11). The embedding itself is discarded.
+ * Side effect: llama-swap loads the embedding model, which evicts no other model.
+ * @returns `true` when the server answered with a success status, `false` on a failure status,
+ *   a connection failure or the timeout — never throws.
+ */
+async function loadEmbeddingModel(): Promise<boolean> {
+  try {
+    const response = await fetch(EMBEDDINGS_URL, {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ model: TEST_EMBEDDING_MODEL, input: "load" }),
+      signal: AbortSignal.timeout(EMBEDDING_LOAD_TIMEOUT_MS),
+    });
+    // Drain the body so the socket is freed; only the status matters here.
+    await response.arrayBuffer().catch(() => undefined);
+    return response.ok;
+  } catch {
+    return false;
+  }
+}
+
+/**
+ * For use inside a test: `requireLiveServer`, then ensures llama-swap's `<root>/running` reports
+ * `TEST_EMBEDDING_MODEL` loaded (state `ready`). When it does not, makes one embedding request for
+ * that model (`loadEmbeddingModel`, up to 120 s), which loads it, and reads `/running` again.
+ * Skips the current test — reason naming `TEST_EMBEDDING_MODEL` and `LIVE_LLM_URL` — when that
+ * load request fails or times out, or the model still is not reported `ready`. Never calls or
+ * loads any other model (DEC-F018-11, superseding DEC-F018-5 in part).
+ * Side effect: may make llama-swap load the embedding model, which evicts nothing.
  * @returns `TEST_EMBEDDING_MODEL`.
- * @throws Playwright's skip signal when the server is unreachable or the model is not loaded; an
- *   `Error` when `/running` cannot be read.
+ * @throws Playwright's skip signal when the server is unreachable or the model cannot be loaded;
+ *   an `Error` when `/running` cannot be read.
  */
 export async function requireLoadedEmbeddingModel(): Promise<string> {
   await requireLiveServer();
-  const loaded = await loadedModelIds();
-  if (!loaded.includes(TEST_EMBEDDING_MODEL)) {
+  if ((await loadedModelIds()).includes(TEST_EMBEDDING_MODEL)) {
+    return TEST_EMBEDDING_MODEL;
+  }
+  if (!(await loadEmbeddingModel())) {
+    const reason = `embedding model ${TEST_EMBEDDING_MODEL} could not be loaded at ${LIVE_LLM_URL}`;
+    test.skip(true, reason);
+  }
+  // Re-read rather than trust the 200: only a `ready` report counts as loaded (DEC-F018-11).
+  if (!(await loadedModelIds()).includes(TEST_EMBEDDING_MODEL)) {
     test.skip(true, `embedding model ${TEST_EMBEDDING_MODEL} is not loaded at ${LIVE_LLM_URL}`);
   }
   return TEST_EMBEDDING_MODEL;

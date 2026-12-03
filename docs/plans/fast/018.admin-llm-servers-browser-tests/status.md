@@ -2,11 +2,11 @@
 
 | Status  | Verifier | Date |
 |---------|----------|------|
-| blocked | —        | —    |
+| done    | PASS     | 2026-12-03 |
 
 ## Files Changed
 
-- `frontend/integration_test/liveLlm.ts` — live server probe (lazy, once per worker, 5 s), skip-unless helpers, `/running` and models-listing reads
+- `frontend/integration_test/liveLlm.ts` — live server probe (lazy, once per worker, 5 s), skip-unless helpers, `/running` and models-listing reads; `requireLoadedEmbeddingModel` loads the embedding model on demand with one embeddings request (≤120 s) before skipping (DEC-F018-11)
 - `frontend/integration_test/fixtures.ts` — LLM-server app-API setup / reads, selectable models, character Model choices (additions only)
 - `frontend/integration_test/adminLlmServers.ts` — LLM Servers page object: open, rows, menu, register, test, select models, set / clear embedding, cancel
 - `backend/tests/test_live_llm.py` — default URL, lazy `live_server` reachability fixture on the server tests, closed-port tests unconditional

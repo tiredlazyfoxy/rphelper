@@ -16,6 +16,7 @@
 - DEC-F018-8 — Helpers wait up to 60 seconds on an action that calls the live server
 - DEC-F018-9 — The red gate holds off the LAN; the verify run counts only on it
 - DEC-F018-10 — The backend live module: a default URL, a lazy reachability skip, closed-port tests unconditional
+- DEC-F018-11 — The embedding model may be loaded on demand (supersedes DEC-F018-5 in part). Decided by: user, 2026-12-03 ("load the model and do llm test"), after the fast/018 verify run found DEC-F018-5 unsatisfiable: llama-swap keeps the chat model and the embedding model in one swap group, so the refused designation on the chat model (DoD-9) evicts the embedding model and every later embedding test skipped. Decision: `requireLoadedEmbeddingModel` loads `bge-large-en-v1.5.i1-Q6_K` (one embedding request) when `/running` does not report it ready, then proceeds; it skips only when the server is unreachable or the load fails. The chat-model rule is unchanged: only an already-loaded chat model is ever called. Reason: bge is small and loading it evicts nothing; without this, DoD-10 and 05's rebuild test can never run in a full suite. Rejected: separate llama-swap swap groups (changes the user's server config); merging AC-3/AC-4 into one test (still evicts, and still breaks later embedding tests).
 
 ## Observations
 

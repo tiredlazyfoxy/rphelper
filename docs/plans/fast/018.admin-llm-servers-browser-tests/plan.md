@@ -37,7 +37,7 @@ outcome (DEC-F017-6). Existing exports of `fixtures.ts` are unchanged.
 - **Unreachable base-URL constant** — `http://127.0.0.1:1/v1` (DEC-F018-6).
 - **`liveServerReachable`** — reports whether the live server answers its models listing within the probe timeout; probes at most once per worker and never at import (DEC-F018-3).
 - **`requireLiveServer`** — for use inside a test: when the live server is unreachable, marks the current test skipped with a reason naming the live URL; otherwise returns normally.
-- **`requireLoadedEmbeddingModel`** — `requireLiveServer`, then skips the current test (reason naming the model and the URL) unless llama-swap reports the embedding model loaded; returns the embedding model id (DEC-F018-5).
+- **`requireLoadedEmbeddingModel`** — `requireLiveServer`, then ensures llama-swap has the embedding model loaded: when it is not reported loaded, makes one embedding request for it on the live server (which loads it) and checks again; skips the current test (reason naming the model and the URL) only when that load fails or the model still is not reported loaded; returns the embedding model id (DEC-F018-11, superseding DEC-F018-5 in part).
 - **`requireLoadedChatModel`** — `requireLiveServer`, then returns the id of a model llama-swap reports loaded that is not the embedding model; skips the current test (reason naming the URL) when there is none (DEC-F018-5).
 - **`requireListedChatModel`** — `requireLiveServer`, then returns a model id from the live models listing other than the embedding model (it is only enabled, never called); throws when the listing cannot be read or holds no such model.
 
@@ -108,9 +108,9 @@ Each `[test]` item is covered by at least one test in `04-admin-llm-servers.spec
 
 **Skips, isolation and runs**
 
-- **DoD-11** `[manual/live]` — On the dev LAN with the live server up: `npx playwright test integration_test/04-admin-llm-servers.spec.ts` (from `frontend/`) runs every test with **none skipped** and passes, on a fresh test DB alone and as part of `npx playwright test`. Only such a run counts a live item as PASS (DEC-F018-9).
+- **DoD-11** `[manual/live]` — On the dev LAN with the live server up: `npx playwright test integration_test/04-admin-llm-servers.spec.ts` (from `frontend/`) runs every test with **none skipped** and passes, on a fresh test DB alone and as part of `npx playwright test`. Only such a run counts a live item as PASS (DEC-F018-9). Note: DoD-10 now runs in every LAN run — an embedding model evicted by DoD-9's refused call is loaded again on demand (DEC-F018-11).
 - **DoD-12** `[manual/live]` — With `LLAMA_SWITCH_URL=http://127.0.0.1:1` (unreachable): the live tests are reported skipped, each reason naming `http://127.0.0.1:1`; DoD-1, DoD-2 and DoD-4's tests run and pass; the run does not stall on the probe (DEC-F018-3).
-- **DoD-13** `[manual/live]` — No model is loaded by the run: llama-swap's `/running` lists no model after the DoD-11 run that it did not list before it (DEC-F018-5).
+- **DoD-13** `[manual/live]` — No model other than the embedding model is loaded by the run: llama-swap's `/running` after the DoD-11 run lists no model it did not list before it, except the embedding model; the chat model any test calls is one `/running` listed before the run (DEC-F018-5, DEC-F018-11).
 - **DoD-14** `[manual/live]` — After the DoD-11 run, the server list holds none of the spec's servers and no designation the spec created (DEC-F018-7).
 - **DoD-15** `[manual/live]` — Red gate: against the skeleton's throwing stubs every test in the spec fails with the stubs' "not implemented" error, live tests included, whether or not the live server is reachable (DEC-F017-4, DEC-F018-9).
 - **DoD-16** `[manual/live]` — `npm run typecheck` passes; the change set touches only the Source and Test files above (nothing under `frontend/src/`, `backend/app/`, `playwright.config.ts`, `ports.ts`, `testDb.ts`, the existing specs, `backend/tests/conftest.py` or `pyproject.toml`); existing `fixtures.ts` exports behave as before; the Playwright config still passes nothing about the live server to the app (DEC-arch-live-llm-server-4).
